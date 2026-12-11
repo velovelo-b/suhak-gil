@@ -1,0 +1,7 @@
+{
+  "appId": "kr.suhakgil.app",
+  "appName": "수학의 길",
+  "webDir": "dist",
+  "android": { "allowMixedContent": false },
+  "ios": { "contentInset": "never" }
+}

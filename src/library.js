@@ -1,0 +1,70 @@
+// 문제집(PDF) 목록
+import { pdfjs, opts as pdfOpts, base } from "./pdf.js";
+import * as db from "./db.js";
+import { esc } from "./curr.js";
+import { $, h, toast, ask, sheet } from "./ui.js";
+import { changed } from "./problem.js";
+
+export async function renderLibrary(root, { open }) {
+  const [books, probs] = await Promise.all([db.all("books"), db.all("problems")]);
+  books.sort((a, b) => (b.opened || b.added) - (a.opened || a.added));
+  const cnt = id => { const ps = probs.filter(p => p.bookId === id); return [ps.length, ps.filter(p => p.status === "wrong" || p.status === "again").length]; };
+  root.innerHTML = "";
+  const el = h(`<div class="lib page">
+    <header class="phead"><div><h1>문제집</h1><p class="lede">PDF를 넣고, 펜으로 풀고, 문제를 상자로 감싸 기록합니다. 모든 내용은 이 기기 안에만 저장됩니다.</p></div>
+      <label class="btn pri big">PDF 넣기<input type="file" accept="application/pdf,.pdf" multiple hidden></label></header>
+    <div class="books">${books.length ? books.map(b => { const [n, w] = cnt(b.id); return `<article class="book" data-id="${b.id}">
+        <button class="bopen" data-a="open"><span class="spine"></span><span class="bname">${esc(b.name)}</span>
+        <span class="bmeta">${b.pages}쪽 · 기록한 문제 ${n}개${w ? ` · <b>오답 ${w}</b>` : ""}${b.lastPage > 1 ? ` · ${b.lastPage}쪽까지 봄` : ""}</span></button>
+        <div class="bact"><button class="ib" data-a="ren" aria-label="이름 바꾸기">✎</button><button class="ib" data-a="del" aria-label="지우기">🗑</button></div></article>`; }).join("")
+      : `<div class="empty"><b>아직 문제집이 없습니다</b><p>오른쪽 위 <em>PDF 넣기</em>로 학습지, 기출, 교재 PDF를 넣어 보세요. 큰 교과서 PDF(수백 MB)는 태블릿 메모리를 많이 써서 느릴 수 있으니, 필요한 단원만 나눈 PDF가 좋습니다.</p></div>`}</div>
+    <section class="backup"><h3>백업</h3><p class="mute small">앱을 지우거나 기기를 바꾸면 기록이 사라집니다. 가끔 백업 파일을 만들어 두세요.</p>
+      <div class="row wrap gap"><button class="btn ghost sm" data-a="exp">기록만 백업</button><button class="btn ghost sm" data-a="expall">PDF까지 백업</button><label class="btn ghost sm">백업 불러오기<input type="file" accept=".json,application/json" hidden class="imp"></label></div></section>
+  </div>`);
+  root.append(el);
+
+  $("input[type=file]", el).onchange = async e => {
+    for (const f of e.target.files) {
+      toast(`${f.name} 넣는 중…`);
+      try {
+        const data = new Uint8Array(await f.arrayBuffer());
+        const doc = await pdfjs.getDocument({ data: data.slice(), ...pdfOpts }).promise;
+        const id = db.uid();
+        await db.put("files", { id, blob: new Blob([data], { type: "application/pdf" }) });
+        await db.put("books", { id, name: f.name.replace(/\.pdf$/i, ""), size: f.size, pages: doc.numPages, added: Date.now(), lastPage: 1 });
+        doc.destroy();
+      } catch (err) { toast("열 수 없는 PDF입니다: " + f.name); }
+    }
+    db.persist(); changed(); renderLibrary(root, { open });
+  };
+  $(".imp", el).onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try { await db.importAll(f); toast("백업을 불러왔습니다"); changed(); renderLibrary(root, { open }); } catch (err) { toast("불러오지 못했습니다: " + err.message); }
+  };
+  el.addEventListener("click", async e => {
+    const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return;
+    const id = e.target.closest(".book")?.dataset.id, b = books.find(x => x.id === id);
+    if (a === "open") { b.opened = Date.now(); db.put("books", b); open(id); }
+    if (a === "ren") {
+      const s = sheet("이름 바꾸기", `<label class="fld"><span>문제집 이름</span><input value="${esc(b.name)}"></label><div class="row end"><button class="btn pri">저장</button></div>`);
+      s.el.classList.add("small"); const inp = $("input", s.el); inp.focus(); inp.select();
+      $(".btn", s.el).onclick = async () => { b.name = inp.value.trim() || b.name; await db.put("books", b); s.close(); renderLibrary(root, { open }); };
+    }
+    if (a === "del") {
+      const [n] = cnt(id);
+      if (!await ask(`"${b.name}"을(를) 지웁니다. PDF, 필기${n ? `, 문제 기록 ${n}개(풀이의 길 포함)` : ""}가 함께 사라지고 되돌릴 수 없습니다.`, "지우기", true)) return;
+      await db.del("books", id); await db.del("files", id);
+      await db.delWhere("ink", v => v.key.startsWith(id + ":")); await db.delWhere("problems", v => v.bookId === id);
+      changed(); renderLibrary(root, { open });
+    }
+    if (a === "exp" || a === "expall") {
+      toast("백업 파일 만드는 중…");
+      const blob = await db.exportAll(a === "expall");
+      const name = `수학의길-백업-${new Date().toLocaleDateString("sv")}.json`;
+      const file = new File([blob], name, { type: "application/json" });
+      try { if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; } } catch (err) { if (err.name === "AbortError") return; }
+      const u = URL.createObjectURL(blob), aEl = document.createElement("a"); aEl.href = u; aEl.download = name; document.body.append(aEl); aEl.click(); aEl.remove();
+      setTimeout(() => URL.revokeObjectURL(u), 5000);
+    }
+  });
+}
