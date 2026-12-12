@@ -42,7 +42,7 @@ export async function renderMap(root, { gotoProblem, focus } = {}) {
     for (const k in pos) delete pos[k];
     for (const [a, name] of lanes) {
       const cnt = ST.map(x => nodes.filter(n => n.s === x[0] && n.a === a).length), rows = Math.max(1, ...cnt), lh = rows * (NH + GAP) + PAD * 2 - GAP;
-      s += `<div class="lane" style="--c:var(--${a});height:${lh}px"><div class="lab" style="width:${LABW}px">${esc(name)}</div><div class="area" style="width:${ST.length * COLW}px">`;
+      s += `<div class="lane" style="--c:var(--${a});height:${lh}px"><div class="lab" style="width:${LABW}px"><span class="labt">${esc(name)}</span></div><div class="area" style="width:${ST.length * COLW}px">`;
       ST.forEach((x, ci) => nodes.filter(n => n.s === x[0] && n.a === a).forEach((n, ri) => {
         const nx = ci * COLW + (COLW - NW) / 2, ny = PAD + ri * (NH + GAP);
         pos[n.id] = { x: LABW + nx, y: y + ny };

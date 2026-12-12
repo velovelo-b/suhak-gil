@@ -228,12 +228,13 @@ textarea{resize:vertical;line-height:1.5}
 .mpanel{overflow:auto;padding:16px 20px 40px;background:var(--panel);border-left:1px solid var(--line)}
 @media(max-width:1000px){.mpanel{border-left:0;border-top:1px solid var(--line)}}
 .canvas{position:relative}
-.head{position:sticky;top:0;z-index:3;display:flex;background:var(--bg);border-bottom:1px solid var(--line)}
-.head .corner{position:sticky;left:0;z-index:4;background:var(--bg);flex:none}
+.head{position:sticky;top:0;z-index:7;display:flex;background:var(--bg);border-bottom:1px solid var(--line)}
+.head .corner{position:sticky;left:0;z-index:8;background:var(--bg);flex:none}
 .head .col{flex:none;padding:8px 10px;font-weight:700;font-size:15px;line-height:1.2;border-left:1px solid var(--line)}
 .head .col small{display:block;font-weight:400;color:var(--mute);font-size:13px}
 .lane{display:flex;border-bottom:1px solid var(--line)}
-.lane .lab{position:sticky;left:0;z-index:2;flex:none;background:var(--bg);border-right:3px solid var(--c);padding:10px 8px;font-weight:700;font-size:14px;line-height:1.25;color:var(--c)}
+.lane .lab{position:sticky;left:0;z-index:5;box-shadow:4px 0 8px -4px rgba(0,0,0,.18);flex:none;background:var(--bg);border-right:3px solid var(--c);padding:10px 8px;font-weight:700;font-size:14px;line-height:1.25;color:var(--c)}
+.lab .labt{position:sticky;top:58px;display:block}
 .lane .area{position:relative;flex:none}
 svg.edges{position:absolute;left:0;top:0;pointer-events:none;z-index:1}
 svg.edges path{fill:none;stroke:var(--mute);stroke-width:1;opacity:.16}
