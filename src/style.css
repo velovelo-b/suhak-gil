@@ -270,3 +270,9 @@ svg.edges path.down{stroke:var(--R);opacity:.9;stroke-width:1.8;stroke-dasharray
 .mpanel .fld{margin:8px 0}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
 @media(max-width:600px){.mapv .legend{display:none}.mtools{gap:6px;padding:8px 10px}.mtools .chip{min-height:34px;padding:5px 10px;font-size:13px}.mq{width:100%!important;order:9}}
+.lpmenu{position:fixed;z-index:60;min-width:240px;max-width:min(340px,92vw);background:var(--bg);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.22);padding:6px;display:flex;flex-direction:column}
+.lphead{font-size:12px;color:var(--mute);padding:6px 10px 4px;font-weight:700}
+.lpmenu button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;min-height:46px;padding:8px 12px;border-radius:10px;cursor:pointer;font-size:16px}
+.lpmenu button span{width:22px;text-align:center;color:var(--acc);font-weight:700}
+.lpmenu button:hover,.lpmenu button:focus-visible{background:var(--panel)}
+.pg.marked::before{content:"🔖";position:absolute;right:10px;top:-6px;font-size:26px;z-index:3;pointer-events:none}

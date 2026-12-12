@@ -1,6 +1,7 @@
 // PDF 보기 + 펜 필기 + 문제 영역 지정
 import { pdfjs, opts as pdfOpts, base } from "./pdf.js";
 import { getStroke } from "perfect-freehand";
+import { ACTIONS } from "./actions.js";
 import * as db from "./db.js";
 import { esc } from "./curr.js";
 import { $, $$, h, toast, sheet } from "./ui.js";
@@ -265,6 +266,8 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
       const p = newProblem(bookId, a.i + 1, [x, y, w, hh]);
       p.label = String(problems.filter(q => q.bookId === bookId).length + 1) + "번";
       p.thumb = await capture(a.i, p.rect);
+      const pb = pendingBox; pendingBox = null;
+      if (pb?.status) p.status = pb.status;
       await db.put("problems", p); problems.push(p); changed(); drawBoxes(a.i);
       prefs.tool = prefs.lastDraw || "pen"; drawBar();
       openP(p);
@@ -272,6 +275,59 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
   };
   pages.addEventListener("pointerup", end);
   pages.addEventListener("pointercancel", e => { if (act?.kind === "draw") act.pg.liveC.getContext("2d").clearRect(0, 0, act.pg.liveC.width, act.pg.liveC.height); if (act?.kind !== "pan") act = null; end(e); });
+  // ---------- 길게 누르기 메뉴 ----------
+  let lp = null, pendingBox = null;
+  const lpCancel = () => { if (lp) { clearTimeout(lp.t); lp = null; } };
+  pages.addEventListener("pointerdown", e => {
+    if (e.pointerType === "pen" || e.button > 0 || e.target.closest(".bchip")) return;
+    lpCancel();
+    if (ptrs.size > 1) return;
+    const x = e.clientX, y = e.clientY;
+    lp = { x, y, id: e.pointerId, t: setTimeout(() => { lp = null; longPress(x, y); }, 550) };
+  }, true);
+  pages.addEventListener("pointermove", e => { if (lp && e.pointerId === lp.id && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10) lpCancel(); }, true);
+  for (const ev of ["pointerup", "pointercancel"]) pages.addEventListener(ev, e => { if (lp && e.pointerId === lp.id) lpCancel(); }, true);
+  pages.addEventListener("scroll", lpCancel, { passive: true });
+  pages.addEventListener("contextmenu", e => { e.preventDefault(); if (e.pointerType !== "touch") { lpCancel(); longPress(e.clientX, e.clientY); } });
+  function longPress(cx, cy) {
+    // 누르는 동안 그려진 점·이동은 취소
+    if (act?.kind === "draw") { const c = act.pg.liveC; c.getContext("2d").clearRect(0, 0, c.width, c.height); }
+    act = null; ptrs.clear(); vel = null;
+    const pg = pageAt(cx, cy); if (!pg) return;
+    const i = P.indexOf(pg), [x, y] = local(pg, { clientX: cx, clientY: cy });
+    const problem = problems.filter(q => q.page === i + 1).find(q => x >= q.rect[0] && x <= q.rect[0] + q.rect[2] && y >= q.rect[1] && y <= q.rect[1] + q.rect[3]) || null;
+    const ctx = { problem, page: i + 1, point: [x, y], book, api };
+    const list = ACTIONS.filter(a => !a.when || a.when(ctx));
+    if (!list.length) return;
+    navigator.vibrate?.(10);
+    $(".lpmenu")?.remove();
+    const m = h(`<div class="lpmenu" role="menu"><div class="lphead">${problem ? esc(problem.label || "문제") + " · " + (i + 1) + "쪽" : (i + 1) + "쪽"}</div>${list.map((a, k) => `<button role="menuitem" data-k="${k}"><span>${a.icon || ""}</span>${esc(typeof a.label === "function" ? a.label(ctx) : a.label)}</button>`).join("")}</div>`);
+    document.body.append(m);
+    const r = m.getBoundingClientRect();
+    m.style.left = Math.max(8, Math.min(innerWidth - r.width - 8, cx - r.width / 2)) + "px";
+    m.style.top = (cy + 16 + r.height < innerHeight - 8 ? cy + 16 : Math.max(8, cy - r.height - 16)) + "px";
+    const close = () => { m.remove(); removeEventListener("pointerdown", outside, true); removeEventListener("keydown", esck); };
+    const outside = ev => { if (!m.contains(ev.target)) { close(); ev.stopPropagation(); ev.preventDefault(); } };
+    const esck = ev => { if (ev.key === "Escape") close(); };
+    setTimeout(() => { addEventListener("pointerdown", outside, true); addEventListener("keydown", esck); }, 0);
+    m.onclick = async ev => { const b = ev.target.closest("[data-k]"); if (!b) return; close(); try { await list[+b.dataset.k].run(ctx); } catch (err) { toast("실행하지 못했습니다: " + err.message); } };
+  }
+  const api = {
+    capture: p => capture(p.page - 1, p.rect),
+    save: async p => { p.updated = Date.now(); await db.put("problems", p); changed(); drawBoxes(p.page - 1); },
+    openProblem: p => openP(p),
+    startBox: (o = {}) => { pendingBox = o; prefs.tool = "box"; drawBar(); if (o.toast) toast(o.toast); },
+    refresh: () => P.forEach((_, i) => drawBoxes(i)),
+    toast,
+    bookmarkPage: async page => {
+      const bm = book.bookmarks || (book.bookmarks = []);
+      const k = bm.findIndex(b => b.page === page);
+      if (k >= 0) bm.splice(k, 1); else bm.push({ page, at: Date.now() });
+      await db.put("books", book); toast(k >= 0 ? "책갈피를 뺐습니다" : page + "쪽에 책갈피를 꽂았습니다"); drawMarks();
+    }
+  };
+  function drawMarks() { P.forEach((pg, i) => pg.el.classList.toggle("marked", (book.bookmarks || []).some(b => b.page === i + 1))); }
+
   // iOS: 펜 획이 길게 누르기 메뉴·스크롤로 넘어가지 않게
   pages.addEventListener("touchstart", e => { if (prefs.tool !== "hand" && e.touches[0]?.touchType === "stylus") e.preventDefault(); }, { passive: false });
   function glide() {
@@ -310,7 +366,7 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
     const pg = P[i]; if (!pg) return;
     pg.boxes.innerHTML = problems.filter(p => p.page === i + 1).map(p => {
       const [x, y, w, hh] = p.rect.map(v => v * pg.W);
-      return `<div class="pbox pb-${p.status}" style="left:${x}px;top:${y}px;width:${w}px;height:${hh}px"><button class="bchip" data-pid="${p.id}">${esc(p.label || "문제")} · ${statusName[p.status]}</button></div>`;
+      return `<div class="pbox pb-${p.status}" style="left:${x}px;top:${y}px;width:${w}px;height:${hh}px"><button class="bchip" data-pid="${p.id}">${p.bookmark ? "★ " : ""}${esc(p.label || "문제")} · ${statusName[p.status]}</button></div>`;
     }).join("");
   }
   pin.addEventListener("click", e => { const b = e.target.closest(".bchip"); if (b) openP(problems.find(p => p.id === b.dataset.pid)); });
@@ -371,8 +427,9 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
   });
   function listSheet() {
     const list = problems.slice().sort((a, b) => a.page - b.page || a.rect[1] - b.rect[1]);
-    const s = sheet("이 문제집의 문제", list.length ? `<ul class="plist">${list.map(p => `<li><button data-pid="${p.id}"><b>${esc(p.label || "문제")}</b><span>${p.page}쪽</span><span class="st st-${p.status}">${statusName[p.status]}</span><span class="mute">${esc(p.idea || "")}</span></button></li>`).join("")}</ul>` : '<p class="mute">아직 지정한 문제가 없습니다. 도구줄의 ▭ 문제 지정을 누르고 문제를 상자로 감싸세요.</p>');
-    s.body.onclick = e => { const b = e.target.closest("[data-pid]"); if (!b) return; const p = problems.find(q => q.id === b.dataset.pid); s.close(); goPage(p.page); setTimeout(() => openP(p), 250); };
+    const marks = [...(book.bookmarks || []).map(b => ({ page: b.page, html: `<button data-page="${b.page}"><b>🔖 ${b.page}쪽</b></button>` })), ...list.filter(p => p.bookmark).map(p => ({ page: p.page, html: `<button data-pid="${p.id}"><b>★ ${esc(p.label || "문제")}</b><span>${p.page}쪽</span></button>` }))].sort((a, b) => a.page - b.page);
+    const s = sheet("이 문제집의 문제", (marks.length ? `<h3 class="sec" style="margin-top:8px">책갈피</h3><ul class="plist">${marks.map(m => `<li>${m.html}</li>`).join("")}</ul><h3 class="sec">문제</h3>` : "") + (list.length ? `<ul class="plist">${list.map(p => `<li><button data-pid="${p.id}"><b>${esc(p.label || "문제")}</b><span>${p.page}쪽</span><span class="st st-${p.status}">${statusName[p.status]}</span><span class="mute">${esc(p.idea || "")}</span></button></li>`).join("")}</ul>` : '<p class="mute">아직 지정한 문제가 없습니다. 문제 위나 빈 곳을 길게 누르면 메뉴가 뜹니다. 도구줄의 ▭ 문제 지정을 누르고 문제를 상자로 감싸세요.</p>'));
+    s.body.onclick = e => { const pb = e.target.closest("[data-page]"); if (pb) { s.close(); goPage(+pb.dataset.page); return; } const b = e.target.closest("[data-pid]"); if (!b) return; const p = problems.find(q => q.id === b.dataset.pid); s.close(); goPage(p.page); setTimeout(() => openP(p), 250); };
   }
   const key = e => {
     if (!document.body.contains(el) || e.target.matches("input,textarea")) return;
@@ -382,7 +439,7 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
   const ro = new ResizeObserver(() => { if (Math.abs(fitW() * zoom - (P[0]?.W || 0)) > 2) setZoom(zoom); });
   function cleanup() { removeEventListener("keydown", key); ro.disconnect(); io.disconnect(); pdf.destroy(); }
 
-  layout(); ro.observe(pages);
+  layout(); drawMarks(); ro.observe(pages);
   const start = focusProblem ? focusProblem.page : startPage || book.lastPage || 1;
   requestAnimationFrame(() => { goPage(start); pnum.value = start; if (focusProblem) setTimeout(() => openP(problems.find(p => p.id === focusProblem.id)), 300); });
   return cleanup;
