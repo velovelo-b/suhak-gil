@@ -44,7 +44,11 @@ document.addEventListener("click", e => {
 
 // 홈 화면 앱(PWA)일 때 오프라인 저장. 네이티브 앱·미리보기 창에서는 건너뜀
 if ("serviceWorker" in navigator && !window.Capacitor && (location.protocol === "https:" || location.hostname === "localhost") && window.top === window) {
+  const had = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register("./sw.js").catch(() => {});
+  // 새 판이 올라오면 한 번 새로 고쳐 바로 반영
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (had && !reloaded && !document.querySelector(".scrim")) { reloaded = true; location.reload(); } });
 }
 
 (async () => {
