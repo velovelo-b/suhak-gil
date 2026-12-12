@@ -12,4 +12,5 @@ const sw = () => ({
     writeFileSync(join(out, "sw.js"), readFileSync("sw-template.js", "utf8").replace("__VERSION__", "v" + Date.now()).replace("__FILES__", JSON.stringify(list)));
   }
 });
-export default defineConfig({ base: "./", plugins: [sw()], build: { outDir: "dist", target: "es2019", assetsInlineLimit: 0, chunkSizeWarningLimit: 2000 } });
+const stamp = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 16).replace("T", " ");
+export default defineConfig({ base: "./", define: { __BUILD__: JSON.stringify(stamp) }, plugins: [sw()], build: { outDir: "dist", target: "es2019", assetsInlineLimit: 0, chunkSizeWarningLimit: 2000 } });

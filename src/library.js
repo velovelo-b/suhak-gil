@@ -18,7 +18,7 @@ export async function renderLibrary(root, { open }) {
         <span class="bmeta">${b.pages}쪽 · 기록한 문제 ${n}개${w ? ` · <b>오답 ${w}</b>` : ""}${b.lastPage > 1 ? ` · ${b.lastPage}쪽까지 봄` : ""}</span></button>
         <div class="bact"><button class="ib" data-a="ren" aria-label="이름 바꾸기">✎</button><button class="ib" data-a="del" aria-label="지우기">🗑</button></div></article>`; }).join("")
       : `<div class="empty"><b>아직 문제집이 없습니다</b><p>오른쪽 위 <em>PDF 넣기</em>로 학습지, 기출, 교재 PDF를 넣어 보세요. 큰 교과서 PDF(수백 MB)는 태블릿 메모리를 많이 써서 느릴 수 있으니, 필요한 단원만 나눈 PDF가 좋습니다.</p></div>`}</div>
-    <section class="backup"><h3>백업</h3><p class="mute small">앱을 지우거나 기기를 바꾸면 기록이 사라집니다. 가끔 백업 파일을 만들어 두세요.</p>
+    <section class="backup"><h3>백업</h3><p class="mute small">앱 판: ${__BUILD__}</p><p class="mute small">앱을 지우거나 기기를 바꾸면 기록이 사라집니다. 가끔 백업 파일을 만들어 두세요.</p>
       <div class="row wrap gap"><button class="btn ghost sm" data-a="exp">기록만 백업</button><button class="btn ghost sm" data-a="expall">PDF까지 백업</button><label class="btn ghost sm">백업 불러오기<input type="file" accept=".json,application/json" hidden class="imp"></label></div></section>
   </div>`);
   root.append(el);
