@@ -26,7 +26,7 @@
   <button id="rescue-btn" style="margin-top:16px;font:inherit;font-weight:700;padding:12px 22px;border-radius:10px;border:0;background:#0b4f8a;color:#fff">앱 파일 새로 받기</button></div>
 </div>
 <script>
-// 화면이 6초 안에 안 뜨면: 앱 파일 저장본만 지우고 새로 받는 버튼을 보여 준다 (기록은 IndexedDB라 지워지지 않음)
+// 화면이 15초 안에 안 뜨면: 앱 파일 저장본만 지우고 새로 받는 버튼을 보여 준다 (기록은 IndexedDB라 지워지지 않음)
 setTimeout(function () {
   if (window.__booted) return;
   var r = document.getElementById("rescue"); r.hidden = false; r.style.display = "flex";
@@ -37,7 +37,7 @@ setTimeout(function () {
     if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (x) { return x.unregister(); })); }));
     Promise.all(jobs).then(done, done);
   };
-}, 6000);
+}, 15000);
 </script>
 <script type="module" src="/src/main.js"></script>
 </body>

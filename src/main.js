@@ -58,7 +58,7 @@ if ("serviceWorker" in navigator && !window.Capacitor && (location.protocol === 
   try { await seed(); } catch (e) {}
   db.persist();
   const h = location.hash.slice(1);
-  try { await go(TABS.includes(h) ? h : "books"); } finally { window.__booted = true; }
+  try { await go(TABS.includes(h) ? h : "books"); } finally { window.__booted = true; const r = document.getElementById("rescue"); if (r) r.remove(); }
   // 새 판이 제대로 떴으니 옛 판 저장본 정리
   try { navigator.serviceWorker?.controller?.postMessage("cleanup"); } catch (e) {}
 })();
