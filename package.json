@@ -20,7 +20,8 @@
     "@capacitor/android": "^7.6.11",
     "@capacitor/core": "^7.6.11",
     "@capacitor/ios": "^7.6.11",
-    "pdfjs-dist": "^4.10.38"
+    "pdfjs-dist": "^4.10.38",
+    "perfect-freehand": "^1.2.3"
   },
   "private": true,
   "type": "module"

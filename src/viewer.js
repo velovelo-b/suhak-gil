@@ -1,5 +1,6 @@
 // PDF 보기 + 펜 필기 + 문제 영역 지정
 import { pdfjs, opts as pdfOpts, base } from "./pdf.js";
+import { getStroke } from "perfect-freehand";
 import * as db from "./db.js";
 import { esc } from "./curr.js";
 import { $, $$, h, toast, sheet } from "./ui.js";
@@ -109,22 +110,34 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
   }), { root: pages, rootMargin: "120% 0px" });
 
   // ---------- 필기 ----------
-  function drawStroke(ctx, s, W, k) {
+  // 필기 그리기: 점들을 매끄러운 곡선 외곽선으로 만들어 채운다(필압·속도 반영)
+  function outline(s, W, extra) {
+    const pts = [];
+    for (let j = 0; j < s.p.length; j += 3) pts.push([s.p[j] * W, s.p[j + 1] * W, s.p[j + 2] || .5]);
+    if (extra) for (const q of extra) pts.push([q[0] * W, q[1] * W, q[2] || .5]);
+    return getStroke(pts, { size: s.w * W / 1000 * 1.9, thinning: s.sim ? .45 : .62, smoothing: .62, streamline: .42, simulatePressure: !!s.sim, last: !extra,
+      start: { taper: 0, cap: true }, end: { taper: 0, cap: true } });
+  }
+  function fillOutline(ctx, o) {
+    const n = o.length; if (n < 3) return;
+    ctx.beginPath(); ctx.moveTo((o[0][0] + o[1][0]) / 2, (o[0][1] + o[1][1]) / 2);
+    for (let i = 1; i < n; i++) { const a = o[i], b = o[(i + 1) % n]; ctx.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); }
+    ctx.closePath(); ctx.fill();
+  }
+  function drawStroke(ctx, s, W, k, extra) {
     const pts = s.p; if (pts.length < 3) return;
     ctx.save(); ctx.scale(k, k); ctx.lineCap = ctx.lineJoin = "round";
     const lw = s.w * W / 1000;
     if (s.t === "hl") {
       ctx.globalAlpha = .38; ctx.globalCompositeOperation = "multiply"; ctx.strokeStyle = s.c; ctx.lineWidth = lw; ctx.lineCap = "butt";
-      ctx.beginPath(); ctx.moveTo(pts[0] * W, pts[1] * W);
-      for (let j = 3; j < pts.length; j += 3) ctx.lineTo(pts[j] * W, pts[j + 1] * W);
+      const P = []; for (let j = 0; j < pts.length; j += 3) P.push([pts[j] * W, pts[j + 1] * W]);
+      ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]);
+      for (let i = 1; i < P.length - 1; i++) ctx.quadraticCurveTo(P[i][0], P[i][1], (P[i][0] + P[i + 1][0]) / 2, (P[i][1] + P[i + 1][1]) / 2);
+      if (P.length > 1) ctx.lineTo(P[P.length - 1][0], P[P.length - 1][1]);
       ctx.stroke();
     } else {
-      ctx.strokeStyle = s.c;
-      if (pts.length === 3) { ctx.fillStyle = s.c; ctx.beginPath(); ctx.arc(pts[0] * W, pts[1] * W, lw / 2, 0, 7); ctx.fill(); }
-      for (let j = 3; j < pts.length; j += 3) {
-        ctx.lineWidth = lw * (0.55 + 0.9 * (pts[j + 2] || .5));
-        ctx.beginPath(); ctx.moveTo(pts[j - 3] * W, pts[j - 2] * W); ctx.lineTo(pts[j] * W, pts[j + 1] * W); ctx.stroke();
-      }
+      ctx.fillStyle = s.c;
+      fillOutline(ctx, outline(s, W, extra));
     }
     ctx.restore();
   }
@@ -185,7 +198,7 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
     if (prefs.tool === "box") { act = { kind: "box", pg, i, x0: x, y0: y, x, y }; return; }
     if (prefs.tool === "eraser") { act = { kind: "erase", pg, i, prev: pg.strokes, hit: false }; erase(pg, x, y); return; }
     const hl = prefs.tool === "hl";
-    act = { kind: "draw", pg, i, s: { t: hl ? "hl" : "pen", c: hl ? prefs.hl : prefs.color, w: hl ? prefs.size * 7 + 6 : prefs.size * 1.6 + .6, p: [x, y, e.pressure || .5] } };
+    act = { kind: "draw", pg, i, s: { t: hl ? "hl" : "pen", c: hl ? prefs.hl : prefs.color, w: hl ? prefs.size * 7 + 6 : prefs.size * 1.6 + .6, p: [x, y, e.pointerType === "pen" ? (e.pressure || .5) : .5], ...(e.pointerType === "pen" ? {} : { sim: 1 }) } };
     liveDraw();
   });
   pages.addEventListener("pointermove", e => {
@@ -208,11 +221,15 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
     const pg = act.pg;
     for (const ev of evs.length ? evs : [e]) {
       const [x, y] = local(pg, ev);
-      if (act.kind === "draw") act.s.p.push(x, y, ev.pressure || .5);
+      if (act.kind === "draw") act.s.p.push(x, y, act.s.sim ? .5 : (ev.pressure || .5));
       else if (act.kind === "erase") erase(pg, x, y);
       else if (act.kind === "box") { act.x = x; act.y = y; }
     }
-    if (act.kind === "draw") liveDraw();
+    if (act.kind === "draw") {
+      // 예측 점으로 펜 끝과 선 사이의 지연을 줄인다(그리기에만 쓰고 저장하지 않음)
+      act.pred = (e.getPredictedEvents ? e.getPredictedEvents() : []).slice(0, 2).map(ev => { const [x, y] = local(pg, ev); return [x, y, act.s.sim ? .5 : (ev.pressure || .5)]; });
+      liveDraw();
+    }
     if (act.kind === "box") boxDraw();
   });
   const end = async e => {
@@ -236,6 +253,7 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
       return;
     }
     if (a.kind === "draw") {
+      cancelAnimationFrame(liveReq); liveReq = 0;
       const prev = a.pg.strokes; a.pg.strokes = [...prev, a.s]; redrawInk(a.pg);
       a.pg.liveC.getContext("2d").clearRect(0, 0, a.pg.liveC.width, a.pg.liveC.height); commit(a.i, prev);
     }
@@ -263,9 +281,16 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
     if (Math.hypot(vel.vx, vel.vy) > .02) requestAnimationFrame(glide); else vel = null;
   }
 
+  // 화면 새로 그리기 한 번(프레임)에 한 번만 그린다
+  let liveReq = 0;
   function liveDraw() {
-    const pg = act.pg, c = pg.liveC, ctx = c.getContext("2d");
-    ctx.clearRect(0, 0, c.width, c.height); drawStroke(ctx, act.s, pg.W, c.width / pg.W);
+    if (liveReq) return;
+    liveReq = requestAnimationFrame(() => {
+      liveReq = 0;
+      if (!act || act.kind !== "draw") return;
+      const pg = act.pg, c = pg.liveC, ctx = c.getContext("2d");
+      ctx.clearRect(0, 0, c.width, c.height); drawStroke(ctx, act.s, pg.W, c.width / pg.W, act.pred || []);
+    });
   }
   function boxDraw() {
     const pg = act.pg, c = pg.liveC, ctx = c.getContext("2d"), k = c.width / pg.W, W = pg.W;
