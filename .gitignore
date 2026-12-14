@@ -10,3 +10,4 @@ android/app/src/main/assets/capacitor.plugins.json
 ios/App/App/public/
 ios/App/App/capacitor.config.json
 ios/App/App/config.xml
+release/

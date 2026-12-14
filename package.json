@@ -1,19 +1,23 @@
 {
   "name": "suhak-gil",
   "version": "1.0.0",
-  "description": "",
+  "description": "수학의 길: 계통도·PDF 문제풀이·오답노트·풀이의 길",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
     "sync": "vite build && npx cap sync",
     "android": "vite build && npx cap sync android && npx cap open android",
-    "ios": "vite build && npx cap sync ios && npx cap open ios"
+    "ios": "vite build && npx cap sync ios && npx cap open ios",
+    "desktop": "vite build && electron .",
+    "win": "vite build && electron-builder --win --publish never"
   },
-  "author": "",
+  "author": "velovelo-b",
   "license": "ISC",
   "devDependencies": {
     "@capacitor/cli": "^7.6.11",
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8",
     "vite": "^6.4.6"
   },
   "dependencies": {
@@ -24,5 +28,41 @@
     "perfect-freehand": "^1.2.3"
   },
   "private": true,
-  "type": "module"
+  "type": "module",
+  "main": "electron/main.cjs",
+  "productName": "수학의 길",
+  "build": {
+    "appId": "kr.suhakgil.app",
+    "productName": "수학의 길",
+    "artifactName": "suhak-gil-setup-${version}.${ext}",
+    "files": [
+      "dist/**",
+      "electron/**",
+      "build/icon.png",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "수학의 길",
+      "language": "1042"
+    }
+  }
 }

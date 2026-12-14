@@ -30,6 +30,11 @@ PDF 화면에서 손가락(또는 마우스 오른쪽 버튼)으로 꾹 누르�
 - `.github/workflows/android-apk.yml` GitHub에 올리면 APK를 자동으로 만들어 주는 설정
 
 ## 설치하는 법
+### Windows PC (설치형 앱)
+- GitHub Actions의 'Windows 설치 파일 만들기'가 `suhak-gil-setup-x.y.z.exe`를 만듦 → 받아서 실행 → 설치.
+- 서명되지 않은 앱이라 처음에 'Windows의 PC 보호' 창이 뜨면 '추가 정보 → 실행'.
+- 인터넷 없이 동작. 기록은 PC의 사용자 폴더(AppData\Roaming\수학의 길)에 저장. 백업은 저장 위치를 고르는 창으로 원하는 폴더에.
+- 개발: `npm run desktop`으로 바로 띄워 보기, `npm run win`으로 설치 파일 만들기(Windows에서).
 ### iPad (Mac 없이): 홈 화면 웹앱
 1. 앱을 https 주소에 올린다(예: GitHub Pages, `.github/workflows/pages.yml`이 자동으로 올려 줌).
 2. iPad Safari로 그 주소를 열고 공유 버튼 → '홈 화면에 추가'.
