@@ -2,7 +2,7 @@ name: 설치형 앱 만들기 (안드로이드·Windows)
 on:
   workflow_dispatch:
   push:
-    branches: [main, daily-review]
+    branches: [main]
 permissions:
   contents: write
 jobs:
