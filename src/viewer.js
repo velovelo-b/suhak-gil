@@ -1,6 +1,6 @@
 // PDF 보기 + 펜 필기 + 문제 영역 지정
 import { pdfjs, opts as pdfOpts, base } from "./pdf.js";
-import { PENS, penOf, strokeOutline, smoothPressure, recognize, straightOnLift, SHAPE_NAME } from "./ink.js";
+import { PENS, penOf, strokeOutline, smoothPressure, recognize, SHAPE_NAME } from "./ink.js";
 import { ACTIONS } from "./actions.js";
 import * as db from "./db.js";
 import { esc } from "./curr.js";
@@ -266,7 +266,7 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
       return;
     }
     if (a.kind === "draw") {
-      clearTimeout(a.hold?.t); if (prefs.snap && !a.snapped) liftStraight(a);
+      clearTimeout(a.hold?.t);
       cancelAnimationFrame(liveReq); liveReq = 0;
       const prev = a.pg.strokes; a.pg.strokes = [...prev, a.s]; redrawInk(a.pg);
       a.pg.liveC.getContext("2d").clearRect(0, 0, a.pg.liveC.width, a.pg.liveC.height); commit(a.i, prev);
@@ -364,14 +364,6 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
     const prs = s.p.filter((v, j) => j % 3 === 2).sort((a, b) => a - b), pr = s.sim ? .5 : (prs[Math.floor(prs.length / 2)] || .5);
     s.p = r.pts.flatMap(q => [q[0] / W, q[1] / W, pr]); s.shape = r.kind; act.snapped = r.kind; act.pred = [];
     liveDraw(); toast(SHAPE_NAME[r.kind] + (r.kind === "line" ? "으로 바꿨습니다. 펜을 움직이면 끝점이 따라옵니다" : "으로 바꿨습니다"));
-  }
-
-  function liftStraight(a) {
-    const s = a.s, W = a.pg.W, pts = [];
-    for (let j = 0; j < s.p.length; j += 3) pts.push([s.p[j] * W, s.p[j + 1] * W]);
-    const r = straightOnLift(pts); if (!r) return;
-    const prs = s.p.filter((v, j) => j % 3 === 2).sort((x, y) => x - y), pr = s.sim ? .5 : (prs[Math.floor(prs.length / 2)] || .5);
-    s.p = r.pts.flatMap(q => [q[0] / W, q[1] / W, pr]); s.shape = "line";
   }
 
   // 화면 새로 그리기 한 번(프레임)에 한 번만 그린다

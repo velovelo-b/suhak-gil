@@ -91,12 +91,3 @@ export function recognize(p) {
 }
 export const SHAPE_NAME = { line: "직선", circle: "원", ellipse: "타원", arc: "원호", curve: "매끄러운 곡선" };
 
-// 멈추지 않아도: 길고 거의 곧은 획은 펜을 뗄 때 직선으로 (짧은 글씨 획은 그대로)
-export function straightOnLift(p) {
-  if (p.length < 4) return null;
-  const L = pathLen(p); if (L < 90) return null;
-  const a = p[0], z = p[p.length - 1], d = D(a, z);
-  if (d / L < .95) return null;
-  const dev = Math.max(...p.map(q => Math.abs((z[0] - a[0]) * (a[1] - q[1]) - (a[0] - q[0]) * (z[1] - a[1])) / d));
-  return dev < Math.max(4, d * .045) ? { kind: "line", pts: [a, snapAngle(a, z)] } : null;
-}
