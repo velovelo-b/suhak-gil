@@ -44,7 +44,7 @@ function circle3(a, b, c) {
 }
 const snapAngle = (a, b) => {
   const ang = Math.atan2(b[1] - a[1], b[0] - a[0]), q = Math.round(ang / (Math.PI / 4)) * Math.PI / 4, L = D(a, b);
-  return Math.abs(ang - q) < 5 * Math.PI / 180 ? [a[0] + Math.cos(q) * L, a[1] + Math.sin(q) * L] : b;
+  return Math.abs(ang - q) < 7 * Math.PI / 180 ? [a[0] + Math.cos(q) * L, a[1] + Math.sin(q) * L] : b;
 };
 
 // p: [[x,y],...] 화면 px. 돌려주는 값: { kind, pts }
@@ -55,9 +55,9 @@ export function recognize(p) {
   let xs = p.map(q => q[0]), ys = p.map(q => q[1]);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), bw = x1 - x0, bh = y1 - y0;
   // 직선
-  if (d / L > .9) {
+  if (d / L > .85) {
     const dev = Math.max(...p.map(q => Math.abs((z[0] - a[0]) * (a[1] - q[1]) - (a[0] - q[0]) * (z[1] - a[1])) / (d || 1)));
-    if (dev < Math.max(5, d * .07)) return { kind: "line", pts: [a, snapAngle(a, z)] };
+    if (dev < Math.max(7, d * .1)) return { kind: "line", pts: [a, snapAngle(a, z)] };
   }
   // 닫힌 모양: 원·타원
   if (d < Math.max(bw, bh) * .3 && L > 60) {
@@ -90,3 +90,13 @@ export function recognize(p) {
   return { kind: "curve", pts: q };
 }
 export const SHAPE_NAME = { line: "직선", circle: "원", ellipse: "타원", arc: "원호", curve: "매끄러운 곡선" };
+
+// 멈추지 않아도: 길고 거의 곧은 획은 펜을 뗄 때 직선으로 (짧은 글씨 획은 그대로)
+export function straightOnLift(p) {
+  if (p.length < 4) return null;
+  const L = pathLen(p); if (L < 90) return null;
+  const a = p[0], z = p[p.length - 1], d = D(a, z);
+  if (d / L < .95) return null;
+  const dev = Math.max(...p.map(q => Math.abs((z[0] - a[0]) * (a[1] - q[1]) - (a[0] - q[0]) * (z[1] - a[1])) / d));
+  return dev < Math.max(4, d * .045) ? { kind: "line", pts: [a, snapAngle(a, z)] } : null;
+}
