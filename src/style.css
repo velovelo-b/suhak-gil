@@ -295,3 +295,9 @@ svg.edges path.down{stroke:var(--R);opacity:.9;stroke-width:1.8;stroke-dasharray
 .grades{flex-wrap:wrap}
 .seg.col{flex-direction:column;align-items:stretch}.seg.col button{text-align:left;justify-content:flex-start}.seg.col small{color:var(--mute);margin-left:6px}
 .rvset .fld{margin-bottom:16px}
+
+/* 펜 종류·도형 보정 */
+.pens{display:flex;gap:4px}.pens[hidden],.pk[hidden]{display:none}
+.pk{height:32px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:none;color:var(--ink);font-size:13px;cursor:pointer;white-space:nowrap}
+.pk[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pk.snap[aria-pressed=true]{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ink);border-color:var(--ok)}

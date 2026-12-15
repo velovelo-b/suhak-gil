@@ -1,6 +1,6 @@
 // PDF 보기 + 펜 필기 + 문제 영역 지정
 import { pdfjs, opts as pdfOpts, base } from "./pdf.js";
-import { getStroke } from "perfect-freehand";
+import { PENS, penOf, strokeOutline, smoothPressure, recognize, SHAPE_NAME } from "./ink.js";
 import { ACTIONS } from "./actions.js";
 import * as db from "./db.js";
 import { esc } from "./curr.js";
@@ -12,7 +12,7 @@ const COLORS = ["#1b1f24", "#d0202e", "#1d5fd1", "#138a4a"];
 const HL = ["#ffe14d", "#7dd8ff", "#ff9ecb"];
 const prefs = (() => { try { return JSON.parse(localStorage.getItem("viewer-prefs")) || {}; } catch (e) { return {}; } })();
 const savePrefs = () => { try { localStorage.setItem("viewer-prefs", JSON.stringify(prefs)); } catch (e) {} };
-prefs.tool ??= "pen"; if (prefs.tool === "box") prefs.tool = "pen"; prefs.color ??= COLORS[0]; prefs.hl ??= HL[0]; prefs.size ??= 2; prefs.penOnly ??= true;
+prefs.tool ??= "pen"; if (prefs.tool === "box") prefs.tool = "pen"; prefs.color ??= COLORS[0]; prefs.hl ??= HL[0]; prefs.size ??= 2; prefs.penOnly ??= true; prefs.pen ??= "ink"; prefs.snap ??= true;
 
 export async function openViewer(root, bookId, { page: startPage, onBack, focusProblem } = {}) {
   const book = await db.get("books", bookId);
@@ -33,6 +33,7 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
       </div>
       <div class="swatches"></div>
       <div class="sizes">${[1, 2, 4].map(s => `<button class="sz" data-s="${s}" aria-label="굵기 ${s}"><i style="width:${s * 3 + 2}px;height:${s * 3 + 2}px"></i></button>`).join("")}</div>
+      <div class="pens">${Object.entries(PENS).map(([k, v]) => `<button class="pk" data-k="${k}">${v.name}</button>`).join("")}<button class="pk snap" data-a="snap" title="펜을 떼지 않고 잠깐 멈추면 직선·원·곡선으로 바꿉니다">멈추면 보정</button></div>
       <button class="ib" data-a="undo" aria-label="되돌리기">↶</button><button class="ib" data-a="redo" aria-label="다시 하기">↷</button>
       <button class="chipb" data-a="penonly" title="켜면 손가락은 넘기기, 펜으로만 씁니다">펜으로만 쓰기</button>
       <span class="sp"></span>
@@ -116,8 +117,7 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
     const pts = [];
     for (let j = 0; j < s.p.length; j += 3) pts.push([s.p[j] * W, s.p[j + 1] * W, s.p[j + 2] || .5]);
     if (extra) for (const q of extra) pts.push([q[0] * W, q[1] * W, q[2] || .5]);
-    return getStroke(pts, { size: s.w * W / 1000 * 1.9, thinning: s.sim ? .45 : .62, smoothing: .62, streamline: .42, simulatePressure: !!s.sim, last: !extra,
-      start: { taper: 0, cap: true }, end: { taper: 0, cap: true } });
+    return strokeOutline(s, pts, W, !extra);
   }
   function fillOutline(ctx, o) {
     const n = o.length; if (n < 3) return;
@@ -137,7 +137,7 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
       if (P.length > 1) ctx.lineTo(P[P.length - 1][0], P[P.length - 1][1]);
       ctx.stroke();
     } else {
-      ctx.fillStyle = s.c;
+      ctx.fillStyle = s.c; ctx.globalAlpha = penOf(s).alpha;
       fillOutline(ctx, outline(s, W, extra));
     }
     ctx.restore();
@@ -164,6 +164,9 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
     $(".swatches", el).innerHTML = list.map(c => `<button class="sw" data-c="${c}" aria-pressed="${c === cur}" style="--sw:${c}" aria-label="색"></button>`).join("");
     $(".swatches", el).hidden = $(".sizes", el).hidden = !(prefs.tool === "pen" || prefs.tool === "hl");
     $$(".sz", el).forEach(b => b.setAttribute("aria-pressed", +b.dataset.s === prefs.size));
+    $(".pens", el).hidden = !(prefs.tool === "pen" || prefs.tool === "hl");
+    $$(".pk[data-k]", el).forEach(b => { b.setAttribute("aria-pressed", b.dataset.k === prefs.pen); b.hidden = prefs.tool !== "pen"; });
+    $("[data-a=snap]", el).setAttribute("aria-pressed", prefs.snap);
     $("[data-a=penonly]", el).setAttribute("aria-pressed", prefs.penOnly);
     pages.dataset.tool = prefs.tool;
     pages.style.touchAction = prefs.tool === "hand" ? "pan-x pan-y" : "none";
@@ -199,7 +202,8 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
     if (prefs.tool === "box") { act = { kind: "box", pg, i, x0: x, y0: y, x, y }; return; }
     if (prefs.tool === "eraser") { act = { kind: "erase", pg, i, prev: pg.strokes, hit: false }; erase(pg, x, y); return; }
     const hl = prefs.tool === "hl";
-    act = { kind: "draw", pg, i, s: { t: hl ? "hl" : "pen", c: hl ? prefs.hl : prefs.color, w: hl ? prefs.size * 7 + 6 : prefs.size * 1.6 + .6, p: [x, y, e.pointerType === "pen" ? (e.pressure || .5) : .5], ...(e.pointerType === "pen" ? {} : { sim: 1 }) } };
+    act = { kind: "draw", pg, i, s: { t: hl ? "hl" : "pen", ...(hl ? {} : { k: prefs.pen }), c: hl ? prefs.hl : prefs.color, w: hl ? prefs.size * 7 + 6 : prefs.size * 1.6 + .6, p: [x, y, e.pointerType === "pen" ? (e.pressure || .5) : .5], ...(e.pointerType === "pen" ? {} : { sim: 1 }) } };
+    holdArm(e);
     liveDraw();
   });
   pages.addEventListener("pointermove", e => {
@@ -222,11 +226,19 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
     const pg = act.pg;
     for (const ev of evs.length ? evs : [e]) {
       const [x, y] = local(pg, ev);
-      if (act.kind === "draw") act.s.p.push(x, y, act.s.sim ? .5 : (ev.pressure || .5));
+      if (act.kind === "draw") {
+        if (act.snapped) { if (act.snapped === "line") { const p = act.s.p; p[3] = x; p[4] = y; } continue; }
+        const p = act.s.p, n = p.length;
+        // 너무 촘촘한 점(화면에서 0.5px 안)은 건너뛰어 가장자리 떨림을 줄임
+        if (Math.hypot(x - p[n - 3], y - p[n - 2]) * pg.W < .5) continue;
+        p.push(x, y, act.s.sim ? .5 : smoothPressure(act.s, ev.pressure || .5));
+      }
       else if (act.kind === "erase") erase(pg, x, y);
       else if (act.kind === "box") { act.x = x; act.y = y; }
     }
     if (act.kind === "draw") {
+      if (!act.snapped && Math.hypot(e.clientX - act.hold.x, e.clientY - act.hold.y) > 4) holdArm(e);
+      if (act.snapped) act.pred = []; else
       // 예측 점으로 펜 끝과 선 사이의 지연을 줄인다(그리기에만 쓰고 저장하지 않음)
       act.pred = (e.getPredictedEvents ? e.getPredictedEvents() : []).slice(0, 2).map(ev => { const [x, y] = local(pg, ev); return [x, y, act.s.sim ? .5 : (ev.pressure || .5)]; });
       liveDraw();
@@ -254,6 +266,7 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
       return;
     }
     if (a.kind === "draw") {
+      clearTimeout(a.hold?.t);
       cancelAnimationFrame(liveReq); liveReq = 0;
       const prev = a.pg.strokes; a.pg.strokes = [...prev, a.s]; redrawInk(a.pg);
       a.pg.liveC.getContext("2d").clearRect(0, 0, a.pg.liveC.width, a.pg.liveC.height); commit(a.i, prev);
@@ -337,6 +350,22 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
     if (Math.hypot(vel.vx, vel.vy) > .02) requestAnimationFrame(glide); else vel = null;
   }
 
+  // 펜을 떼지 않고 잠깐 멈추면 도형으로
+  function holdArm(e) {
+    if (!act || act.kind !== "draw") return;
+    clearTimeout(act.hold?.t);
+    act.hold = { x: e.clientX, y: e.clientY, t: prefs.snap ? setTimeout(holdFire, 550) : 0 };
+  }
+  function holdFire() {
+    if (!act || act.kind !== "draw" || act.snapped) return;
+    const s = act.s, W = act.pg.W, pts = [];
+    for (let j = 0; j < s.p.length; j += 3) pts.push([s.p[j] * W, s.p[j + 1] * W]);
+    const r = recognize(pts); if (!r) return;
+    const prs = s.p.filter((v, j) => j % 3 === 2).sort((a, b) => a - b), pr = s.sim ? .5 : (prs[Math.floor(prs.length / 2)] || .5);
+    s.p = r.pts.flatMap(q => [q[0] / W, q[1] / W, pr]); s.shape = r.kind; act.snapped = r.kind; act.pred = [];
+    liveDraw(); toast(SHAPE_NAME[r.kind] + (r.kind === "line" ? "으로 바꿨습니다. 펜을 움직이면 끝점이 따라옵니다" : "으로 바꿨습니다"));
+  }
+
   // 화면 새로 그리기 한 번(프레임)에 한 번만 그린다
   let liveReq = 0;
   function liveDraw() {
@@ -414,12 +443,15 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
     if (t) { prefs.tool = t; if (t === "pen" || t === "hl") prefs.lastDraw = t; if (t !== "box") savePrefs(); drawBar(); if (t === "box") toast("문제를 상자로 끌어서 지정하세요"); return; }
     const c = e.target.closest("[data-c]")?.dataset.c;
     if (c) { if (prefs.tool === "hl") prefs.hl = c; else prefs.color = c; savePrefs(); drawBar(); return; }
+    const pk = e.target.closest(".pk[data-k]")?.dataset.k;
+    if (pk) { prefs.pen = pk; savePrefs(); drawBar(); return; }
     const s = e.target.closest("[data-s]")?.dataset.s;
     if (s) { prefs.size = +s; savePrefs(); drawBar(); return; }
     const a = e.target.closest("[data-a]")?.dataset.a;
     if (a === "back") { cleanup(); onBack(); }
     if (a === "undo") undo();
     if (a === "redo") undo(redoS, undoS);
+    if (a === "snap") { prefs.snap = !prefs.snap; savePrefs(); drawBar(); toast(prefs.snap ? "펜을 떼지 않고 잠깐 멈추면 직선·원·곡선으로 바꿉니다" : "도형 보정을 껐습니다"); }
     if (a === "penonly") { prefs.penOnly = !prefs.penOnly; savePrefs(); drawBar(); toast(prefs.penOnly ? "펜으로만 씁니다. 손가락은 넘기기" : "손가락으로도 씁니다. 두 손가락으로 넘기기"); }
     if (a === "zi") setZoom(zoom * 1.25);
     if (a === "zo") setZoom(zoom / 1.25);
