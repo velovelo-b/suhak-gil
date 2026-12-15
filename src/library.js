@@ -4,6 +4,7 @@ import * as db from "./db.js";
 import { esc } from "./curr.js";
 import { $, h, toast, ask, sheet } from "./ui.js";
 import { changed } from "./problem.js";
+import * as upd from "./update.js";
 
 export async function renderLibrary(root, { open }) {
   const [books, probs] = await Promise.all([db.all("books"), db.all("problems")]);
@@ -18,7 +19,7 @@ export async function renderLibrary(root, { open }) {
         <span class="bmeta">${b.pages}쪽 · 기록한 문제 ${n}개${w ? ` · <b>오답 ${w}</b>` : ""}${b.lastPage > 1 ? ` · ${b.lastPage}쪽까지 봄` : ""}</span></button>
         <div class="bact"><button class="ib" data-a="ren" aria-label="이름 바꾸기">✎</button><button class="ib" data-a="del" aria-label="지우기">🗑</button></div></article>`; }).join("")
       : `<div class="empty"><b>아직 문제집이 없습니다</b><p>오른쪽 위 <em>PDF 넣기</em>로 학습지, 기출, 교재 PDF를 넣어 보세요. 큰 교과서 PDF(수백 MB)는 태블릿 메모리를 많이 써서 느릴 수 있으니, 필요한 단원만 나눈 PDF가 좋습니다.</p></div>`}</div>
-    <section class="backup"><h3>백업</h3><p class="mute small">앱 판: ${__BUILD__}</p><p class="mute small">앱을 지우거나 기기를 바꾸면 기록이 사라집니다. 가끔 백업 파일을 만들어 두세요.</p>
+    <section class="backup"><h3>백업</h3><p class="mute small upd">앱 판: ${__BUILD__} <button class="btn ghost sm" data-a="upd">업데이트 확인</button></p><p class="mute small">앱을 지우거나 기기를 바꾸면 기록이 사라집니다. 가끔 백업 파일을 만들어 두세요.</p>
       <div class="row wrap gap"><button class="btn ghost sm" data-a="exp">기록만 백업</button><button class="btn ghost sm" data-a="expall">PDF까지 백업</button><label class="btn ghost sm">백업 불러오기<input type="file" accept=".json,application/json" hidden class="imp"></label></div></section>
   </div>`);
   root.append(el);
@@ -44,6 +45,20 @@ export async function renderLibrary(root, { open }) {
   el.addEventListener("click", async e => {
     const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return;
     const id = e.target.closest(".book")?.dataset.id, b = books.find(x => x.id === id);
+    if (a === "upd") {
+      const btn = e.target.closest("button"); btn.disabled = true; btn.textContent = "확인 중…";
+      try {
+        const r = await upd.check();
+        if (r.newer) {
+          const s = sheet("새 판이 있습니다", `<p class="askm">지금 판 ${esc(__BUILD__)} → 새 판 <b>${esc(r.newer)}</b></p><p class="mute small">${upd.kind() === "android" ? "설치 파일(APK)을 받은 뒤 알림이나 다운로드 폴더에서 눌러 설치하세요. 기존 기록은 그대로 남습니다." : "설치 파일을 받아 실행하면 기존 앱 위에 덮어 설치됩니다. 기록은 그대로 남습니다."}</p><div class="row end gap"><button class="btn ghost no">나중에</button><button class="btn pri yes">설치 파일 받기</button></div>`);
+          s.el.classList.add("small");
+          $(".no", s.el).onclick = () => s.close();
+          $(".yes", s.el).onclick = () => { upd.download(r.url); s.close(); };
+        } else toast(r.msg);
+      } catch (err) { toast("인터넷에 연결되어 있지 않거나 확인할 수 없습니다"); }
+      btn.disabled = false; btn.textContent = "업데이트 확인";
+      return;
+    }
     if (a === "open") { b.opened = Date.now(); db.put("books", b); open(id); }
     if (a === "ren") {
       const s = sheet("이름 바꾸기", `<label class="fld"><span>문제집 이름</span><input value="${esc(b.name)}"></label><div class="row end"><button class="btn pri">저장</button></div>`);

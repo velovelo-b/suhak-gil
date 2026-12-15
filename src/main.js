@@ -6,6 +6,7 @@ import { renderLibrary } from "./library.js";
 import { openViewer } from "./viewer.js";
 import { renderWrong } from "./wrong.js";
 import { renderPaths, seed } from "./paths.js";
+import { badge } from "./review.js";
 
 const main = $("#main");
 let tab = null, cleanup = null;
@@ -59,6 +60,9 @@ if ("serviceWorker" in navigator && !window.Capacitor && (location.protocol === 
   db.persist();
   const h = location.hash.slice(1);
   try { await go(TABS.includes(h) ? h : "books"); } finally { window.__booted = true; const r = document.getElementById("rescue"); if (r) r.remove(); }
+  badge(); document.addEventListener("data-changed", () => setTimeout(badge, 300));
+  // 날짜가 바뀐 뒤 다시 열면 오늘 세트를 새로
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") badge(); });
   // 새 판이 제대로 떴으니 옛 판 저장본 정리
   try { navigator.serviceWorker?.controller?.postMessage("cleanup"); } catch (e) {}
 })();

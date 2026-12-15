@@ -7,8 +7,9 @@ android {
         applicationId "kr.suhakgil.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // GitHub Actions에서 빌드 번호를 받아 매번 올림(덮어 설치가 되도록)
+        versionCode (System.getenv("APP_VERSION_CODE") ?: "1").toInteger()
+        versionName System.getenv("APP_VERSION_NAME") ?: "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,7 +17,23 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // 늘 같은 서명 키로 만들어야 새 판을 기존 앱 위에 덮어 설치할 수 있다.
+    // 키는 저장소에 넣지 않고 GitHub Secrets(ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASS)로 받는다.
+    def ks = System.getenv("ANDROID_KEYSTORE_FILE")
+    signingConfigs {
+        if (ks) {
+            fixed {
+                storeFile file(ks)
+                storePassword System.getenv("ANDROID_KEYSTORE_PASS")
+                keyAlias "suhakgil"
+                keyPassword System.getenv("ANDROID_KEYSTORE_PASS")
+            }
+        }
+    }
     buildTypes {
+        debug {
+            if (ks) signingConfig signingConfigs.fixed
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
