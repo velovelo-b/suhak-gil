@@ -1,6 +1,6 @@
 // PDF 보기 + 펜 필기 + 문제 영역 지정
 import { pdfjs, opts as pdfOpts, base } from "./pdf.js";
-import { PENS, penOf, strokeOutline, smoothPressure, recognize, SHAPE_NAME, euro } from "./ink.js";
+import { PENS, penOf, strokeOutline, smoothPressure, recognize, SHAPE_NAME } from "./ink.js";
 import { ACTIONS } from "./actions.js";
 import * as db from "./db.js";
 import { esc } from "./curr.js";
@@ -203,7 +203,6 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
     if (prefs.tool === "eraser") { act = { kind: "erase", pg, i, prev: pg.strokes, hit: false }; erase(pg, x, y); return; }
     const hl = prefs.tool === "hl";
     act = { kind: "draw", pg, i, s: { t: hl ? "hl" : "pen", ...(hl ? {} : { k: prefs.pen }), c: hl ? prefs.hl : prefs.color, w: hl ? prefs.size * 7 + 6 : prefs.size * 1.6 + .6, p: [x, y, e.pointerType === "pen" ? (e.pressure || .5) : .5], ...(e.pointerType === "pen" ? {} : { sim: 1 }) } };
-    act.fx = euro(); act.fy = euro(); act.fx(x * pg.W, e.timeStamp); act.fy(y * pg.W, e.timeStamp);
     holdArm(e);
     liveDraw();
   });
@@ -227,12 +226,11 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
     const pg = act.pg;
     for (const ev of evs.length ? evs : [e]) {
       let [x, y] = local(pg, ev);
-      if (act.kind === "draw" && act.fx) { x = act.fx(x * pg.W, ev.timeStamp) / pg.W; y = act.fy(y * pg.W, ev.timeStamp) / pg.W; }
       if (act.kind === "draw") {
         if (act.snapped) { if (act.snapped === "line") { const p = act.s.p; p[3] = x; p[4] = y; } continue; }
         const p = act.s.p, n = p.length;
-        // 너무 촘촘한 점(화면에서 0.5px 안)은 건너뛰어 가장자리 떨림을 줄임
-        if (Math.hypot(x - p[n - 3], y - p[n - 2]) * pg.W < .5) continue;
+        // 같은 자리에 겹친 점만 건너뜀(0.25px 안)
+        if (Math.hypot(x - p[n - 3], y - p[n - 2]) * pg.W < .25) continue;
         p.push(x, y, act.s.sim ? .5 : smoothPressure(act.s, ev.pressure || .5));
       }
       else if (act.kind === "erase") erase(pg, x, y);
