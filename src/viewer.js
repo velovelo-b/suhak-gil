@@ -1,6 +1,6 @@
 // PDF 보기 + 펜 필기 + 문제 영역 지정
 import { pdfjs, opts as pdfOpts, base } from "./pdf.js";
-import { PENS, penOf, strokeOutline, smoothPressure, recognize, SHAPE_NAME } from "./ink.js";
+import { PENS, penOf, strokeOutline, smoothPressure, recognize, SHAPE_NAME, euro } from "./ink.js";
 import { ACTIONS } from "./actions.js";
 import * as db from "./db.js";
 import { esc } from "./curr.js";
@@ -203,6 +203,7 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
     if (prefs.tool === "eraser") { act = { kind: "erase", pg, i, prev: pg.strokes, hit: false }; erase(pg, x, y); return; }
     const hl = prefs.tool === "hl";
     act = { kind: "draw", pg, i, s: { t: hl ? "hl" : "pen", ...(hl ? {} : { k: prefs.pen }), c: hl ? prefs.hl : prefs.color, w: hl ? prefs.size * 7 + 6 : prefs.size * 1.6 + .6, p: [x, y, e.pointerType === "pen" ? (e.pressure || .5) : .5], ...(e.pointerType === "pen" ? {} : { sim: 1 }) } };
+    act.fx = euro(); act.fy = euro(); act.fx(x * pg.W, e.timeStamp); act.fy(y * pg.W, e.timeStamp);
     holdArm(e);
     liveDraw();
   });
@@ -225,7 +226,8 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
     const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
     const pg = act.pg;
     for (const ev of evs.length ? evs : [e]) {
-      const [x, y] = local(pg, ev);
+      let [x, y] = local(pg, ev);
+      if (act.kind === "draw" && act.fx) { x = act.fx(x * pg.W, ev.timeStamp) / pg.W; y = act.fy(y * pg.W, ev.timeStamp) / pg.W; }
       if (act.kind === "draw") {
         if (act.snapped) { if (act.snapped === "line") { const p = act.s.p; p[3] = x; p[4] = y; } continue; }
         const p = act.s.p, n = p.length;
@@ -268,8 +270,9 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
     if (a.kind === "draw") {
       clearTimeout(a.hold?.t);
       cancelAnimationFrame(liveReq); liveReq = 0;
-      const prev = a.pg.strokes; a.pg.strokes = [...prev, a.s]; redrawInk(a.pg);
-      a.pg.liveC.getContext("2d").clearRect(0, 0, a.pg.liveC.width, a.pg.liveC.height); commit(a.i, prev);
+      const prev = a.pg.strokes; a.pg.strokes = [...prev, a.s];
+      if (a.pg.inkC.width) drawStroke(a.pg.inkC.getContext("2d"), a.s, a.pg.W, a.pg.inkC.width / a.pg.W); else redrawInk(a.pg);
+      a.pg.liveC.getContext("2d").clearRect(0, 0, a.pg.liveC.width, a.pg.liveC.height); a.dirty = null; commit(a.i, prev);
     }
     if (a.kind === "erase" && a.hit) commit(a.i, a.prev);
     if (a.kind === "box") {
@@ -373,8 +376,17 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
     liveReq = requestAnimationFrame(() => {
       liveReq = 0;
       if (!act || act.kind !== "draw") return;
-      const pg = act.pg, c = pg.liveC, ctx = c.getContext("2d");
-      ctx.clearRect(0, 0, c.width, c.height); drawStroke(ctx, act.s, pg.W, c.width / pg.W, act.pred || []);
+      const pg = act.pg, c = pg.liveC, ctx = c.getContext("2d"), k = c.width / pg.W, p = act.s.p;
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      const add = (x, y) => { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; };
+      for (let j = 0; j < p.length; j += 3) add(p[j], p[j + 1]);
+      for (const q of act.pred || []) add(q[0], q[1]);
+      const pad = act.s.w * 3 / 1000 + 4 / pg.W;
+      const r = [Math.floor((x0 - pad) * pg.W * k), Math.floor((y0 - pad) * pg.W * k), Math.ceil((x1 + pad) * pg.W * k), Math.ceil((y1 + pad) * pg.W * k)];
+      const d = act.dirty || r;
+      ctx.clearRect(Math.min(d[0], r[0]), Math.min(d[1], r[1]), Math.max(d[2], r[2]) - Math.min(d[0], r[0]), Math.max(d[3], r[3]) - Math.min(d[1], r[1]));
+      act.dirty = r;
+      drawStroke(ctx, act.s, pg.W, k, act.pred || []);
     });
   }
   function boxDraw() {

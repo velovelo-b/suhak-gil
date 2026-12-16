@@ -2,8 +2,8 @@
 import { getStroke } from "perfect-freehand";
 
 export const PENS = {
-  ink: { name: "잉크펜", size: 1.9, thinning: .5, smoothing: .55, streamline: .32, taper: 1.2, alpha: 1, ema: .45, easing: t => Math.sin(t * Math.PI / 2) },
-  pencil: { name: "샤프", size: 1.25, thinning: .12, smoothing: .5, streamline: .28, taper: 0, alpha: .86, ema: .3, easing: t => t }
+  ink: { name: "잉크펜", size: 1.25, thinning: .32, smoothing: .36, streamline: .1, taper: .5, alpha: 1, ema: .6, easing: t => Math.sin(t * Math.PI / 2) },
+  pencil: { name: "샤프", size: .95, thinning: .1, smoothing: .34, streamline: .08, taper: 0, alpha: .86, ema: .5, easing: t => t }
 };
 // 예전 획(종류 표시가 없는 것)은 그때 모양 그대로
 const OLD = { size: 1.9, thinning: .62, smoothing: .62, streamline: .42, taper: 0, alpha: 1 };
@@ -91,3 +91,16 @@ export function recognize(p) {
 }
 export const SHAPE_NAME = { line: "직선", circle: "원", ellipse: "타원", arc: "원호", curve: "매끄러운 곡선" };
 
+
+// 손 떨림 거르기(One Euro 필터): 천천히 쓸 땐 떨림을 많이 거르고, 빨리 쓸 땐 거의 안 걸러 펜 끝을 바로 따라감
+export function euro(minCutoff = 2.5, beta = .02, dCutoff = 1) {
+  let x = null, dx = 0, t = 0;
+  const a = (fc, te) => { const tau = 1 / (2 * Math.PI * fc); return 1 / (1 + tau / te); };
+  return (v, ts) => {
+    if (x === null) { x = v; t = ts; return v; }
+    const te = Math.max((ts - t) / 1000, 1 / 480); t = ts;
+    const d = (v - x) / te; dx += a(dCutoff, te) * (d - dx);
+    x += a(minCutoff + beta * Math.abs(dx), te) * (v - x);
+    return x;
+  };
+}
