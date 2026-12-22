@@ -1,6 +1,7 @@
 // PDF 보기 + 펜 필기 + 문제 영역 지정
 import { pdfjs, opts as pdfOpts, base } from "./pdf.js";
-import { PENS, penOf, strokeOutline, smoothPressure, recognize, SHAPE_NAME } from "./ink.js";
+import { pickFeel } from "./feel.js";
+import { PENS, FEELS, penOf, strokeOutline, smoothPressure, recognize, SHAPE_NAME } from "./ink.js";
 import { ACTIONS } from "./actions.js";
 import * as db from "./db.js";
 import { esc } from "./curr.js";
@@ -12,7 +13,7 @@ const COLORS = ["#1b1f24", "#d0202e", "#1d5fd1", "#138a4a"];
 const HL = ["#ffe14d", "#7dd8ff", "#ff9ecb"];
 const prefs = (() => { try { return JSON.parse(localStorage.getItem("viewer-prefs")) || {}; } catch (e) { return {}; } })();
 const savePrefs = () => { try { localStorage.setItem("viewer-prefs", JSON.stringify(prefs)); } catch (e) {} };
-prefs.tool ??= "pen"; if (prefs.tool === "box") prefs.tool = "pen"; prefs.color ??= COLORS[0]; prefs.hl ??= HL[0]; prefs.size ??= 2; prefs.penOnly ??= true; prefs.pen ??= "ink"; prefs.snap ??= true;
+prefs.tool ??= "pen"; if (prefs.tool === "box") prefs.tool = "pen"; prefs.color ??= COLORS[0]; prefs.hl ??= HL[0]; prefs.size ??= 2; prefs.penOnly ??= true; prefs.pen ??= "ink"; prefs.snap ??= true; prefs.feel ??= "raw";
 
 export async function openViewer(root, bookId, { page: startPage, onBack, focusProblem } = {}) {
   const book = await db.get("books", bookId);
@@ -33,7 +34,7 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
       </div>
       <div class="swatches"></div>
       <div class="sizes">${[1, 2, 4].map(s => `<button class="sz" data-s="${s}" aria-label="굵기 ${s}"><i style="width:${s * 3 + 2}px;height:${s * 3 + 2}px"></i></button>`).join("")}</div>
-      <div class="pens">${Object.entries(PENS).map(([k, v]) => `<button class="pk" data-k="${k}">${v.name}</button>`).join("")}<button class="pk snap" data-a="snap" title="펜을 떼지 않고 잠깐 멈추면 직선·원·곡선으로 바꿉니다">멈추면 보정</button></div>
+      <div class="pens">${Object.entries(PENS).map(([k, v]) => `<button class="pk" data-k="${k}">${v.name}</button>`).join("")}<button class="pk feel" data-a="feel" title="잉크펜 느낌을 써 보고 고르기"></button><button class="pk snap" data-a="snap" title="펜을 떼지 않고 잠깐 멈추면 직선·원·곡선으로 바꿉니다">멈추면 보정</button></div>
       <button class="ib" data-a="undo" aria-label="되돌리기">↶</button><button class="ib" data-a="redo" aria-label="다시 하기">↷</button>
       <button class="chipb" data-a="penonly" title="켜면 손가락은 넘기기, 펜으로만 씁니다">펜으로만 쓰기</button>
       <span class="sp"></span>
@@ -167,6 +168,7 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
     $(".pens", el).hidden = !(prefs.tool === "pen" || prefs.tool === "hl");
     $$(".pk[data-k]", el).forEach(b => { b.setAttribute("aria-pressed", b.dataset.k === prefs.pen); b.hidden = prefs.tool !== "pen"; });
     $("[data-a=snap]", el).setAttribute("aria-pressed", prefs.snap);
+    const fb = $("[data-a=feel]", el); fb.hidden = !(prefs.tool === "pen" && prefs.pen === "ink"); fb.textContent = "느낌: " + (FEELS[prefs.feel] || FEELS.raw).name + " ▾";
     $("[data-a=penonly]", el).setAttribute("aria-pressed", prefs.penOnly);
     pages.dataset.tool = prefs.tool;
     pages.style.touchAction = prefs.tool === "hand" ? "pan-x pan-y" : "none";
@@ -202,7 +204,7 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
     if (prefs.tool === "box") { act = { kind: "box", pg, i, x0: x, y0: y, x, y }; return; }
     if (prefs.tool === "eraser") { act = { kind: "erase", pg, i, prev: pg.strokes, hit: false }; erase(pg, x, y); return; }
     const hl = prefs.tool === "hl";
-    act = { kind: "draw", pg, i, s: { t: hl ? "hl" : "pen", ...(hl ? {} : { k: prefs.pen }), c: hl ? prefs.hl : prefs.color, w: hl ? prefs.size * 7 + 6 : prefs.size * 1.6 + .6, p: [x, y, e.pointerType === "pen" ? (e.pressure || .5) : .5], ...(e.pointerType === "pen" ? {} : { sim: 1 }) } };
+    act = { kind: "draw", pg, i, s: { t: hl ? "hl" : "pen", ...(hl ? {} : { k: prefs.pen, ...(prefs.pen === "ink" ? { v: prefs.feel } : {}) }), c: hl ? prefs.hl : prefs.color, w: hl ? prefs.size * 7 + 6 : prefs.size * 1.6 + .6, p: [x, y, e.pointerType === "pen" ? (e.pressure || .5) : .5], ...(e.pointerType === "pen" ? {} : { sim: 1 }) } };
     holdArm(e);
     liveDraw();
   });
@@ -461,6 +463,7 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
     if (a === "back") { cleanup(); onBack(); }
     if (a === "undo") undo();
     if (a === "redo") undo(redoS, undoS);
+    if (a === "feel") { pickFeel(prefs.feel, { w: prefs.size * 1.6 + .6, c: prefs.color }, v => { prefs.feel = v; savePrefs(); drawBar(); toast(FEELS[v].name + " 느낌으로 씁니다"); }); }
     if (a === "snap") { prefs.snap = !prefs.snap; savePrefs(); drawBar(); toast(prefs.snap ? "펜을 떼지 않고 잠깐 멈추면 직선·원·곡선으로 바꿉니다" : "도형 보정을 껐습니다"); }
     if (a === "penonly") { prefs.penOnly = !prefs.penOnly; savePrefs(); drawBar(); toast(prefs.penOnly ? "펜으로만 씁니다. 손가락은 넘기기" : "손가락으로도 씁니다. 두 손가락으로 넘기기"); }
     if (a === "zi") setZoom(zoom * 1.25);

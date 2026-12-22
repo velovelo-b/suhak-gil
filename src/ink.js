@@ -8,7 +8,14 @@ export const PENS = {
 // 예전 획(종류 표시가 없는 것)은 그때 모양 그대로
 const OLD = { size: 1.9, thinning: .62, smoothing: .62, streamline: .42, taper: 0, alpha: 1 };
 
-export const penOf = s => (s.k && PENS[s.k]) || OLD;
+// 잉크펜 느낌 후보: 사용자가 써 보고 고름. 획마다 고른 느낌(s.v)을 저장해 나중에 바꿔도 예전 글씨는 그대로
+export const FEELS = {
+  raw: { name: "쓴 그대로", note: "펜이 지나간 자리 그대로, 필압 따라 굵기가 조금 변함", size: 1.25, thinning: .32, smoothing: .1, streamline: 0, taper: 0, ema: .8 },
+  even: { name: "고른 굵기", note: "누르는 힘과 상관없이 굵기가 거의 일정한 볼펜·메모 앱 펜", size: 1.15, thinning: .06, smoothing: .15, streamline: 0, taper: 0, ema: 1 },
+  fountain: { name: "만년필", note: "세게 누르면 굵고 살살 쓰면 가늘게, 끝이 살짝 빠짐", size: 1.55, thinning: .62, smoothing: .15, streamline: .03, taper: .7, ema: .7 },
+  smooth: { name: "살짝 매끈하게", note: "작은 떨림을 다듬어 곡선이 부드럽게(쓴 것과 아주 조금 다름)", size: 1.25, thinning: .3, smoothing: .45, streamline: .22, taper: .3, ema: .5 }
+};
+export const penOf = s => s.k === "ink" ? { ...PENS.ink, ...(FEELS[s.v] || FEELS.raw) } : (s.k && PENS[s.k]) || OLD;
 
 // 획 외곽선 (px 단위 점들, 마지막인지)
 export function strokeOutline(s, pts, W, last) {

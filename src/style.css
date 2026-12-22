@@ -301,3 +301,12 @@ svg.edges path.down{stroke:var(--R);opacity:.9;stroke-width:1.8;stroke-dasharray
 .pk{height:32px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:none;color:var(--ink);font-size:13px;cursor:pointer;white-space:nowrap}
 .pk[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .pk.snap[aria-pressed=true]{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ink);border-color:var(--ok)}
+
+/* 펜 느낌 고르기 */
+.fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin:10px 0}
+.fcard{border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:6px;background:var(--panel)}
+.fcard.on{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.fcard header{display:flex;gap:8px;align-items:center}.fcard header b{font-size:16px}
+.fcard p{margin:0;min-height:2.6em}
+.fpad{width:100%;height:170px;background:#fff;border-radius:8px;border:1px solid var(--line);touch-action:none;cursor:crosshair}
+.pk.feel{font-weight:600}
