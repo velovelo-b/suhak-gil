@@ -278,12 +278,7 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
       clearTimeout(a.hold?.t);
       cancelAnimationFrame(liveReq); liveReq = 0;
       const prev = a.pg.strokes; a.pg.strokes = [...prev, a.s];
-      const ic = a.pg.inkC, lc = a.pg.liveC;
-      if (ic.width && a.s.k && !a.snapped && a.inc != null && !penOf(a.s).taper && lc.width === ic.width && lc.height === ic.height) {
-        // 쓰는 동안 보인 그대로 옮겨 붙임(뗄 때 선이 다시 그려지며 바뀌는 일이 없게)
-        penInc(a);
-        const x = ic.getContext("2d"); x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = penOf(a.s).alpha ?? 1; x.drawImage(lc, 0, 0); x.restore();
-      } else if (ic.width) drawStroke(ic.getContext("2d"), a.s, a.pg.W, ic.width / a.pg.W); else redrawInk(a.pg);
+      if (a.pg.inkC.width) drawStroke(a.pg.inkC.getContext("2d"), a.s, a.pg.W, a.pg.inkC.width / a.pg.W); else redrawInk(a.pg);
       a.pg.liveC.getContext("2d").clearRect(0, 0, a.pg.liveC.width, a.pg.liveC.height); a.dirty = null; commit(a.i, prev);
     }
     if (a.kind === "erase" && a.hit) commit(a.i, a.prev);
@@ -382,16 +377,6 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
   }
 
   // 화면 새로 그리기 한 번(프레임)에 한 번만 그린다
-  // 잉크펜·샤프: 새로 들어온 마디만 덧그림(이미 그린 부분은 다시 그리지 않음, 예측 점도 쓰지 않음)
-  function penInc(a) {
-    const pg = a.pg, c = pg.liveC, ctx = c.getContext("2d"), k = c.width / pg.W, p = a.s.p, W = pg.W, pts = [];
-    if (a.inc == null) { ctx.clearRect(0, 0, c.width, c.height); c.style.opacity = penOf(a.s).alpha ?? 1; }
-    for (let j = 0; j < p.length; j += 3) pts.push([p[j] * W, p[j + 1] * W, p[j + 2] || .5]);
-    if (a.inc === pts.length) return;
-    ctx.save(); ctx.scale(k, k); ctx.strokeStyle = ctx.fillStyle = a.s.c;
-    drawPen(ctx, a.s, pts, W, false, a.inc ?? 0);
-    ctx.restore(); a.inc = pts.length;
-  }
   let liveReq = 0;
   function liveDraw() {
     if (liveReq) return;
@@ -399,9 +384,6 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
       liveReq = 0;
       if (!act || act.kind !== "draw") return;
       const pg = act.pg, c = pg.liveC, ctx = c.getContext("2d"), k = c.width / pg.W, p = act.s.p;
-      if (act.s.k && !act.snapped) return penInc(act);
-      if (act.inc != null) { ctx.clearRect(0, 0, c.width, c.height); act.inc = null; act.dirty = null; }
-      c.style.opacity = "";
       let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
       const add = (x, y) => { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; };
       for (let j = 0; j < p.length; j += 3) add(p[j], p[j + 1]);
