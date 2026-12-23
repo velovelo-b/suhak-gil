@@ -100,48 +100,39 @@ export const SHAPE_NAME = { line: "직선", circle: "원", ellipse: "타원", ar
 
 
 
-// 잉크펜·샤프 그리기: 펜이 지나간 중심선을 둥근 끝 선으로 이어 그린다.
-// 외곽선을 점마다 계산하지 않아서, 점이 촘촘하거나 좌표가 조금 흔들려도 가장자리가 울퉁불퉁하거나
-// 획 안에 구멍(흰 틈)이 생기지 않는다. 위치는 뒤로 끌지 않는다(지연 없음).
-export function penPath(s, pts, W, done = true) {
-  const P = penOf(s), size = s.w * W / 1000 * P.size;
-  // 1) 너무 촘촘한 점은 건너뜀(지나간 자리는 그대로, 마지막 점은 꼭 포함)
-  const d = Math.max(.8, size * .3), a = [pts[0]];
-  for (let i = 1; i < pts.length; i++) { const q = a[a.length - 1]; if (Math.hypot(pts[i][0] - q[0], pts[i][1] - q[1]) >= d) a.push(pts[i]); }
-  const L = pts[pts.length - 1];
-  if (a[a.length - 1] !== L) { if (a.length > 1 && Math.hypot(L[0] - a[a.length - 1][0], L[1] - a[a.length - 1][1]) < d * .5) a[a.length - 1] = L; else a.push(L); }
-  // 2) 앞뒤 점과 아주 살짝 평균(1:2:1) — 화면 1px 안쪽의 떨림만 지움. 끝점은 그대로
-  const passes = s.shape ? 0 : (P.streamline > .1 ? 3 : 1);
-  let c = a;
-  for (let k = 0; k < passes; k++) c = c.map((p, i) => i === 0 || i === c.length - 1 ? p : [(c[i - 1][0] + 2 * p[0] + c[i + 1][0]) / 4, (c[i - 1][1] + 2 * p[1] + c[i + 1][1]) / 4, p[2]]);
-  // 3) 굵기: 필압을 앞뒤로 고르게(굵기가 마디처럼 튀지 않게)
-  const th = s.shape ? 0 : (s.sim ? 0 : P.thinning), R = 4;
-  const w = c.map((_, i) => { let t = 0, n = 0; for (let j = Math.max(0, i - R); j <= Math.min(c.length - 1, i + R); j++) { t += c[j][2] ?? .5; n++; } return 2 * size * (P.easing || (x => x))(Math.min(1, Math.max(.05, .5 - th * (.5 - t / n)))); });
-  // 끝이 살짝 빠지는 느낌(만년필 등): 마지막 구간만 가늘게
-  if (P.taper && !s.shape && done) {
-    let acc = 0; const T = size * P.taper * 2;
-    for (let i = c.length - 1; i > 0 && acc < T; i--) { w[i] *= .35 + .65 * acc / T; acc += Math.hypot(c[i][0] - c[i - 1][0], c[i][1] - c[i - 1][1]); }
+// 잉크펜·샤프 그리기: 펜이 찍은 점을 하나도 건너뛰거나 옮기지 않고 그대로 이어, 둥근 선으로 그린다.
+// 굵기만 고르게: 필압을 '지나온 점'으로만 천천히 따라가게 해서(앞의 점은 보지 않음) 이미 그린 부분의 굵기는 나중에 바뀌지 않는다.
+// 외곽선을 점마다 계산하지 않아서 가장자리가 울퉁불퉁하거나 획 안에 흰 틈이 생기지 않는다.
+export function penWidths(s, pts, W) {
+  const P = penOf(s), size = s.w * W / 1000 * P.size, ease = P.easing || (x => x);
+  const wOf = pr => 2 * size * ease(Math.min(1, Math.max(.05, .5 - P.thinning * (.5 - pr))));
+  // 도형·손가락/마우스·반투명(샤프)은 한 굵기
+  if (s.shape || s.sim || (P.alpha ?? 1) < 1) return pts.map(() => wOf(.5));
+  const L = Math.max(2, size * 3), w = [];
+  let pr = pts[0][2] ?? .5;
+  for (let i = 0; i < pts.length; i++) {
+    if (i) { const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); pr += ((pts[i][2] ?? .5) - pr) * (1 - Math.exp(-d / L)); }
+    w.push(wOf(pr));
   }
-  return { c, w, size };
+  return w;
 }
 
-export function drawPen(ctx, s, pts, W, done = true) {
+// from: 이 점부터 새로 덧그림(쓰는 동안). done: 다 쓴 획(만년필 느낌의 끝 빠짐만 이때 적용)
+export function drawPen(ctx, s, pts, W, done = true, from = 0) {
   if (!pts.length) return;
-  const { c, w } = penPath(s, pts, W, done);
-  // 반투명(샤프)은 겹친 곳이 진해지지 않게 한 굵기로 한 번에
-  if ((penOf(s).alpha ?? 1) < 1) { const m = w.reduce((x, y) => x + y, 0) / w.length; w.fill(m); }
-  ctx.lineCap = ctx.lineJoin = "round";
-  if (c.length === 1) { ctx.beginPath(); ctx.arc(c[0][0], c[0][1], w[0] / 2, 0, Math.PI * 2); ctx.fill(); return; }
-  if (c.length === 2) { ctx.lineWidth = w[1]; ctx.beginPath(); ctx.moveTo(c[0][0], c[0][1]); ctx.lineTo(c[1][0], c[1][1]); ctx.stroke(); return; }
-  // 점 사이를 중점으로 잇는 2차 곡선. 굵기가 같은 구간은 한 번에 그림(반투명 샤프가 겹쳐 진해지지 않게)
-  const mid = i => [(c[i][0] + c[i + 1][0]) / 2, (c[i][1] + c[i + 1][1]) / 2];
-  let cur = -1;
-  const flush = () => { if (cur >= 0) ctx.stroke(); };
-  for (let i = 0; i < c.length - 1; i++) {
-    const ww = Math.round(w[i] * 8) / 8;
-    const from = i === 0 ? c[0] : mid(i - 1), to = i === c.length - 2 ? c[i + 1] : mid(i);
-    if (ww !== cur) { flush(); cur = ww; ctx.lineWidth = ww; ctx.beginPath(); ctx.moveTo(from[0], from[1]); }
-    if (i === 0) ctx.lineTo(to[0], to[1]); else ctx.quadraticCurveTo(c[i][0], c[i][1], to[0], to[1]);
+  const P = penOf(s), w = penWidths(s, pts, W);
+  if (done && P.taper && !s.shape) {
+    const size = s.w * W / 1000 * P.size, T = size * P.taper * 2; let acc = 0;
+    for (let i = pts.length - 1; i > 0 && acc < T; i--) { w[i] *= .35 + .65 * acc / T; acc += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); }
   }
-  flush();
+  ctx.lineCap = ctx.lineJoin = "round";
+  if (pts.length === 1) { ctx.beginPath(); ctx.arc(pts[0][0], pts[0][1], w[0] / 2, 0, Math.PI * 2); ctx.fill(); return; }
+  // 굵기가 같은 구간은 한 줄로(반투명 샤프가 이음새에서 진해지지 않게)
+  let cur = -1;
+  for (let i = Math.max(1, from); i < pts.length; i++) {
+    const ww = Math.round(w[i] * 16) / 16;
+    if (ww !== cur) { if (cur >= 0) ctx.stroke(); cur = ww; ctx.lineWidth = ww; ctx.beginPath(); ctx.moveTo(pts[i - 1][0], pts[i - 1][1]); }
+    ctx.lineTo(pts[i][0], pts[i][1]);
+  }
+  if (cur >= 0) ctx.stroke();
 }
