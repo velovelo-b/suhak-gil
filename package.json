@@ -24,7 +24,9 @@
     "@anthropic-ai/sdk": "^1.25.0",
     "@capacitor/android": "^7.6.11",
     "@capacitor/core": "^7.6.11",
+    "@capacitor/filesystem": "^7.1.9",
     "@capacitor/ios": "^7.6.11",
+    "@capacitor/share": "^7.0.4",
     "pdfjs-dist": "^4.10.38",
     "perfect-freehand": "^1.2.3"
   },

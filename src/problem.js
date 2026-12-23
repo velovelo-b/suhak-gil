@@ -131,32 +131,25 @@ export async function openProblem(p, ctx = {}) {
     if (a === "recap") { p.thumb = await ctx.recapture(); $(".pimg", body).innerHTML = `<img alt="문제 그림" src="${p.thumb}">`; save(); toast("다시 찍었습니다"); }
     if (a === "goto") { s.close(); ctx.goto(); }
     if (a === "ai") {
-      const ai = await import("./ai.js");
-      if (!ai.getKey()) return ai.keySheet(() => { if (ai.getKey()) toast("다시 눌러 물어보세요"); });
-      const btn = e.target.closest("button"); btn.disabled = true; btn.textContent = "Claude가 보는 중… (10~40초)";
+      const btn = e.target.closest("button"); btn.disabled = true;
       try {
         let img = ""; try { img = await cleanCrop(p.bookId, p.page, p.rect); } catch (err) {}
         img = img || p.thumb; if (!img) throw new Error("문제 그림이 없습니다");
         const note = [p.label && "문제: " + p.label, book?.name && "문제집: " + book.name, p.idea && "내가 적은 아이디어: " + p.idea].filter(Boolean).join(" / ");
-        const r = await ai.askNodes(img, note);
-        ai.resultSheet(r, pick => {
-          const used = new Set(p.steps.flatMap(x => x.nodes || []));
-          const blank = x => !x.goal && !x.route && !x.cue && !(x.nodes || []).length;
-          if (pick.steps.length) {
-            p.steps = [...p.steps.filter(x => !blank(x)), ...pick.steps.map(x => ({ goal: x.goal, route: x.route, cue: "", nodes: [...x.nodes] }))];
-            p.steps.forEach(x => x.nodes.forEach(id => used.add(id)));
-          }
-          const rest = pick.nodes.filter(id => !used.has(id));
-          if (rest.length) {
-            const first = p.steps[0];
-            if (first && blank(first)) first.nodes = rest; else p.steps.push({ goal: "", route: "", cue: "Claude가 연결한 개념", nodes: rest });
-          }
-          if (!p.steps.length) p.steps.push({ goal: "", route: "", cue: "", nodes: [] });
-          if (pick.idea) { p.idea = p.idea ? p.idea + " / " + pick.idea : pick.idea; $("textarea[name=idea]", body).value = p.idea; }
+        const aq = await import("./ask.js");
+        const apply = r => aq.resultSheet(r, pick => {
+          aq.applyPick(p, pick);
+          if (pick.idea) $("textarea[name=idea]", body).value = p.idea;
           drawSteps(); save(true); toast("풀이의 길에 넣었습니다");
+          import("./batch.js").then(b => b.unqueue(p.id));
         });
-      } catch (err) { toast(ai.errText(err)); }
-      btn.disabled = false; btn.textContent = "✨ Claude에게 계통도 묻기";
+        // 기본은 Claude 채팅(구독)으로. API 키를 넣어 둔 기기에서는 바로 묻기도 고를 수 있음
+        const hasKey = (() => { try { return !!localStorage.getItem("claude-api-key"); } catch (err) { return false; } })();
+        const viaApi = hasKey ? async () => { const ai = await import("./ai.js"); try { return await ai.askNodes(img, note); } catch (err) { err.userText = ai.errText(err); throw err; } } : null;
+        const onQueue = async () => { const b = await import("./batch.js"); const n = await b.enqueue(p.id); toast(`모아 두었습니다 (지금 ${n}문제). 문제집 화면의 'Claude에게 모아 묻기'에서 한꺼번에 물어보세요`); };
+        aq.chatSheet(img, note, { onResult: apply, viaApi, onQueue });
+      } catch (err) { toast(err?.message || String(err)); }
+      btn.disabled = false;
     }
     if (a === "att-ok" || a === "att-no") { p.attempts.push({ at: Date.now(), ok: a === "att-ok" }); if (a === "att-ok" && p.status === "wrong") { /* 상태는 사용자가 정하게 둔다 */ } drawAtt(); save(); }
     if (a === "del") { if (await ask("이 문제의 기록(풀이의 길 포함)을 지웁니다. PDF와 필기는 그대로 남습니다.", "지우기", true)) { clearTimeout(saveT); await db.del("problems", p.id); changed(); s.el.remove(); ctx.onClose?.(); toast("지웠습니다"); } }

@@ -10,6 +10,7 @@ export async function renderLibrary(root, { open }) {
   const [books, probs] = await Promise.all([db.all("books"), db.all("problems")]);
   books.sort((a, b) => (b.opened || b.added) - (a.opened || a.added));
   const cnt = id => { const ps = probs.filter(p => p.bookId === id); return [ps.length, ps.filter(p => p.status === "wrong" || p.status === "again").length]; };
+  const qn = ((await db.get("meta", "askQueue"))?.ids || []).filter(id => probs.some(p => p.id === id)).length;
   root.innerHTML = "";
   const el = h(`<div class="lib page">
     <header class="phead"><div><h1>문제집</h1><p class="lede">PDF를 넣고, 펜으로 풀고, 문제를 상자로 감싸 기록합니다. 모든 내용은 이 기기 안에만 저장됩니다.</p></div>
@@ -20,7 +21,7 @@ export async function renderLibrary(root, { open }) {
         <div class="bact"><button class="ib" data-a="ren" aria-label="이름 바꾸기">✎</button><button class="ib" data-a="del" aria-label="지우기">🗑</button></div></article>`; }).join("")
       : `<div class="empty"><b>아직 문제집이 없습니다</b><p>오른쪽 위 <em>PDF 넣기</em>로 학습지, 기출, 교재 PDF를 넣어 보세요. 큰 교과서 PDF(수백 MB)는 태블릿 메모리를 많이 써서 느릴 수 있으니, 필요한 단원만 나눈 PDF가 좋습니다.</p></div>`}</div>
     <section class="backup"><h3>백업</h3><p class="mute small upd">앱 판: ${__BUILD__} <button class="btn ghost sm" data-a="upd">업데이트 확인</button></p><p class="mute small">앱을 지우거나 기기를 바꾸면 기록이 사라집니다. 가끔 백업 파일을 만들어 두세요.</p>
-      <div class="row wrap gap"><button class="btn ghost sm" data-a="claude">Claude 연결${localStorage.getItem("claude-api-key") ? " ✓" : ""}</button><button class="btn ghost sm" data-a="exp">기록만 백업</button><button class="btn ghost sm" data-a="expall">PDF까지 백업</button><label class="btn ghost sm">백업 불러오기<input type="file" accept=".json,application/json" hidden class="imp"></label></div></section>
+      <div class="row wrap gap"><button class="btn ghost sm" data-a="batch">Claude에게 모아 묻기${qn ? ` (${qn})` : ""}</button><button class="btn ghost sm" data-a="claude">Claude API 키(선택)${localStorage.getItem("claude-api-key") ? " ✓" : ""}</button><button class="btn ghost sm" data-a="exp">기록만 백업</button><button class="btn ghost sm" data-a="expall">PDF까지 백업</button><label class="btn ghost sm">백업 불러오기<input type="file" accept=".json,application/json" hidden class="imp"></label></div></section>
   </div>`);
   root.append(el);
 
@@ -45,6 +46,7 @@ export async function renderLibrary(root, { open }) {
   el.addEventListener("click", async e => {
     const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return;
     const id = e.target.closest(".book")?.dataset.id, b = books.find(x => x.id === id);
+    if (a === "batch") return (await import("./batch.js")).batchSheet(() => renderLibrary(root, { open }));
     if (a === "claude") return (await import("./ai.js")).keySheet(() => renderLibrary(root, { open }));
     if (a === "upd") {
       const btn = e.target.closest("button"); btn.disabled = true; btn.textContent = "확인 중…";
@@ -78,9 +80,7 @@ export async function renderLibrary(root, { open }) {
       const blob = await db.exportAll(a === "expall");
       const name = `수학의길-백업-${new Date().toLocaleDateString("sv")}.json`;
       const file = new File([blob], name, { type: "application/json" });
-      try { if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; } } catch (err) { if (err.name === "AbortError") return; }
-      const u = URL.createObjectURL(blob), aEl = document.createElement("a"); aEl.href = u; aEl.download = name; document.body.append(aEl); aEl.click(); aEl.remove();
-      setTimeout(() => URL.revokeObjectURL(u), 5000);
+      try { await (await import("./files.js")).sendFiles([file], name); } catch (err) { toast("내보내지 못했습니다: " + (err?.message || err)); }
     }
   });
 }
