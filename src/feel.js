@@ -1,5 +1,5 @@
 // 잉크펜 느낌 고르기: 후보마다 연습 칸에 직접 써 보고 하나를 고른다
-import { FEELS, strokeOutline } from "./ink.js";
+import { FEELS, drawPen } from "./ink.js";
 import { $, $$, h, sheet } from "./ui.js";
 
 export function pickFeel(cur, pen, onPick) {
@@ -33,12 +33,9 @@ function pad(card, v, pen) {
     // 공책 줄
     ctx.strokeStyle = "rgba(120,130,140,.18)"; ctx.lineWidth = 1;
     for (let y = 40; y < c.height / k; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(c.width / k, y); ctx.stroke(); }
-    ctx.fillStyle = pen.c;
+    ctx.fillStyle = ctx.strokeStyle = pen.c;
     for (const st of cur ? [...strokes, cur] : strokes) {
-      const o = strokeOutline(st, st.pts, 1000, st !== cur); if (o.length < 3) continue;
-      ctx.beginPath(); ctx.moveTo((o[0][0] + o[1][0]) / 2, (o[0][1] + o[1][1]) / 2);
-      for (let i = 1; i < o.length; i++) { const a = o[i], b = o[(i + 1) % o.length]; ctx.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); }
-      ctx.closePath(); ctx.fill();
+      drawPen(ctx, st, st.pts, 1000, st !== cur);
     }
   };
   const later = () => { if (!req) req = requestAnimationFrame(draw); };

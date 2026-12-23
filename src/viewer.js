@@ -1,7 +1,7 @@
 // PDF 보기 + 펜 필기 + 문제 영역 지정
 import { pdfjs, opts as pdfOpts, base } from "./pdf.js";
 import { pickFeel } from "./feel.js";
-import { PENS, FEELS, penOf, strokeOutline, smoothPressure, recognize, SHAPE_NAME } from "./ink.js";
+import { PENS, FEELS, penOf, strokeOutline, drawPen, smoothPressure, recognize, SHAPE_NAME } from "./ink.js";
 import { ACTIONS } from "./actions.js";
 import * as db from "./db.js";
 import { esc } from "./curr.js";
@@ -139,7 +139,14 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
       ctx.stroke();
     } else {
       ctx.fillStyle = s.c; ctx.globalAlpha = penOf(s).alpha;
-      fillOutline(ctx, outline(s, W, extra));
+      if (s.k) {
+        // 잉크펜·샤프: 중심선을 둥근 선으로(가장자리 울퉁불퉁·흰 틈 없음)
+        ctx.strokeStyle = s.c;
+        const pts = [];
+        for (let j = 0; j < s.p.length; j += 3) pts.push([s.p[j] * W, s.p[j + 1] * W, s.p[j + 2] || .5]);
+        if (extra) for (const q of extra) pts.push([q[0] * W, q[1] * W, q[2] || .5]);
+        drawPen(ctx, s, pts, W, !extra);
+      } else fillOutline(ctx, outline(s, W, extra)); // 예전 획은 그때 모양대로
     }
     ctx.restore();
   }
