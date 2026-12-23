@@ -38,7 +38,7 @@ $(".tabbar").addEventListener("click", e => { const b = e.target.closest("[data-
 // 기록 시트·카드의 개념 칩을 누르면 계통도에서 그 개념으로
 document.addEventListener("click", e => {
   const c = e.target.closest(".nchip[data-node]");
-  if (!c || c.closest(".picker") || c.closest(".mpanel")) return;
+  if (!c || c.closest(".picker") || c.closest(".mpanel") || c.closest(".aires")) return;
   $$(".scrim").forEach(s => s.remove());
   go("map", { focus: c.dataset.node });
 });

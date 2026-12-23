@@ -2,6 +2,7 @@
 import * as db from "./db.js";
 import { esc, nodeChip } from "./curr.js";
 import { $, $$, h, sheet, ask, nodePicker, toast, fmtDate } from "./ui.js";
+import { cleanCrop } from "./pdf.js";
 
 export const STATUS = [["todo", "안 풀었음"], ["right", "맞음"], ["wrong", "틀림"], ["again", "다시 볼 것"]];
 export const CAUSES = ["개념을 몰랐음", "아이디어가 안 떠오름", "조건을 놓침", "계산 실수", "문제를 잘못 읽음", "시간 부족"];
@@ -62,7 +63,7 @@ export async function openProblem(p, ctx = {}) {
     <div class="fld"><span>결과</span><div class="seg" data-k="status">${STATUS.map(([k, v]) => `<button data-v="${k}" aria-pressed="${p.status === k}">${v}</button>`).join("")}</div></div>
     <div class="fld cause" ${p.status === "wrong" || p.status === "again" ? "" : "hidden"}><span>왜 틀렸나 (여러 개 가능)</span><div class="seg multi" data-k="cause">${CAUSES.map(c => `<button data-v="${esc(c)}" aria-pressed="${p.cause.includes(c)}">${esc(c)}</button>`).join("")}</div></div>
 
-    <h3 class="sec">풀이의 길</h3>
+    <div class="row wrap gap sechead"><h3 class="sec">풀이의 길</h3><button class="btn ghost sm" data-a="ai">✨ Claude에게 계통도 묻기</button></div>
     <p class="hint">구해야 하는 것에서 거꾸로 적어 보세요. "무엇을 구하려면 → 어떤 길로"를 한 줄씩 쌓으면, 같은 목표를 가진 다른 문제들과 길 사전에서 모입니다.</p>
     <label class="fld"><span>결정적 아이디어 (한 줄)</span><textarea name="idea" rows="2" placeholder="예: 넓이를 두 변과 끼인각으로 바꾸면 각만 구하면 된다">${esc(p.idea)}</textarea></label>
     <ol class="steps"></ol>
@@ -129,6 +130,34 @@ export async function openProblem(p, ctx = {}) {
     const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return;
     if (a === "recap") { p.thumb = await ctx.recapture(); $(".pimg", body).innerHTML = `<img alt="문제 그림" src="${p.thumb}">`; save(); toast("다시 찍었습니다"); }
     if (a === "goto") { s.close(); ctx.goto(); }
+    if (a === "ai") {
+      const ai = await import("./ai.js");
+      if (!ai.getKey()) return ai.keySheet(() => { if (ai.getKey()) toast("다시 눌러 물어보세요"); });
+      const btn = e.target.closest("button"); btn.disabled = true; btn.textContent = "Claude가 보는 중… (10~40초)";
+      try {
+        let img = ""; try { img = await cleanCrop(p.bookId, p.page, p.rect); } catch (err) {}
+        img = img || p.thumb; if (!img) throw new Error("문제 그림이 없습니다");
+        const note = [p.label && "문제: " + p.label, book?.name && "문제집: " + book.name, p.idea && "내가 적은 아이디어: " + p.idea].filter(Boolean).join(" / ");
+        const r = await ai.askNodes(img, note);
+        ai.resultSheet(r, pick => {
+          const used = new Set(p.steps.flatMap(x => x.nodes || []));
+          const blank = x => !x.goal && !x.route && !x.cue && !(x.nodes || []).length;
+          if (pick.steps.length) {
+            p.steps = [...p.steps.filter(x => !blank(x)), ...pick.steps.map(x => ({ goal: x.goal, route: x.route, cue: "", nodes: [...x.nodes] }))];
+            p.steps.forEach(x => x.nodes.forEach(id => used.add(id)));
+          }
+          const rest = pick.nodes.filter(id => !used.has(id));
+          if (rest.length) {
+            const first = p.steps[0];
+            if (first && blank(first)) first.nodes = rest; else p.steps.push({ goal: "", route: "", cue: "Claude가 연결한 개념", nodes: rest });
+          }
+          if (!p.steps.length) p.steps.push({ goal: "", route: "", cue: "", nodes: [] });
+          if (pick.idea) { p.idea = p.idea ? p.idea + " / " + pick.idea : pick.idea; $("textarea[name=idea]", body).value = p.idea; }
+          drawSteps(); save(true); toast("풀이의 길에 넣었습니다");
+        });
+      } catch (err) { toast(ai.errText(err)); }
+      btn.disabled = false; btn.textContent = "✨ Claude에게 계통도 묻기";
+    }
     if (a === "att-ok" || a === "att-no") { p.attempts.push({ at: Date.now(), ok: a === "att-ok" }); if (a === "att-ok" && p.status === "wrong") { /* 상태는 사용자가 정하게 둔다 */ } drawAtt(); save(); }
     if (a === "del") { if (await ask("이 문제의 기록(풀이의 길 포함)을 지웁니다. PDF와 필기는 그대로 남습니다.", "지우기", true)) { clearTimeout(saveT); await db.del("problems", p.id); changed(); s.el.remove(); ctx.onClose?.(); toast("지웠습니다"); } }
   });

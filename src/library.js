@@ -20,7 +20,7 @@ export async function renderLibrary(root, { open }) {
         <div class="bact"><button class="ib" data-a="ren" aria-label="이름 바꾸기">✎</button><button class="ib" data-a="del" aria-label="지우기">🗑</button></div></article>`; }).join("")
       : `<div class="empty"><b>아직 문제집이 없습니다</b><p>오른쪽 위 <em>PDF 넣기</em>로 학습지, 기출, 교재 PDF를 넣어 보세요. 큰 교과서 PDF(수백 MB)는 태블릿 메모리를 많이 써서 느릴 수 있으니, 필요한 단원만 나눈 PDF가 좋습니다.</p></div>`}</div>
     <section class="backup"><h3>백업</h3><p class="mute small upd">앱 판: ${__BUILD__} <button class="btn ghost sm" data-a="upd">업데이트 확인</button></p><p class="mute small">앱을 지우거나 기기를 바꾸면 기록이 사라집니다. 가끔 백업 파일을 만들어 두세요.</p>
-      <div class="row wrap gap"><button class="btn ghost sm" data-a="exp">기록만 백업</button><button class="btn ghost sm" data-a="expall">PDF까지 백업</button><label class="btn ghost sm">백업 불러오기<input type="file" accept=".json,application/json" hidden class="imp"></label></div></section>
+      <div class="row wrap gap"><button class="btn ghost sm" data-a="claude">Claude 연결${localStorage.getItem("claude-api-key") ? " ✓" : ""}</button><button class="btn ghost sm" data-a="exp">기록만 백업</button><button class="btn ghost sm" data-a="expall">PDF까지 백업</button><label class="btn ghost sm">백업 불러오기<input type="file" accept=".json,application/json" hidden class="imp"></label></div></section>
   </div>`);
   root.append(el);
 
@@ -45,6 +45,7 @@ export async function renderLibrary(root, { open }) {
   el.addEventListener("click", async e => {
     const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return;
     const id = e.target.closest(".book")?.dataset.id, b = books.find(x => x.id === id);
+    if (a === "claude") return (await import("./ai.js")).keySheet(() => renderLibrary(root, { open }));
     if (a === "upd") {
       const btn = e.target.closest("button"); btn.disabled = true; btn.textContent = "확인 중…";
       try {
