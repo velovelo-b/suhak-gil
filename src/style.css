@@ -327,3 +327,11 @@ svg.edges path.down{stroke:var(--R);opacity:.9;stroke-width:1.8;stroke-dasharray
 .how{margin:12px 0;padding:8px 12px;border:1px solid var(--line);border-radius:10px}
 .batch .how ol{margin:6px 0 4px 18px}
 .batch .got{margin-top:10px}
+.tool svg{display:block;flex:none}
+.tool .tc{color:var(--tc,currentColor)}
+.tool .tcf{color:#f2a3b5}
+.tool[aria-pressed=true] .tcf{color:#f7b8c6}
+.ers{display:flex;gap:4px}.ers[hidden]{display:none}
+.ers .pk{display:flex;align-items:center;gap:5px}
+.ers .pk svg{flex:none}
+.ers{min-height:36px;align-items:center}
