@@ -78,7 +78,7 @@ export function applyPick(p, pick) {
   return p;
 }
 
-export function resultSheet(r, apply, { title = "Claude의 계통도 연결", onDone, skip = false } = {}) {
+export function resultSheet(r, apply, { title = "Claude의 계통도 연결", onDone, skip = false, retry } = {}) {
   const body = h(`<div class="aires">
     ${r.summary ? `<p class="mute">${esc(r.summary)}</p>` : ""}
     <h3 class="sec">연결할 개념</h3>
@@ -86,9 +86,15 @@ export function resultSheet(r, apply, { title = "Claude의 계통도 연결", on
     ${r.idea ? `<h3 class="sec">결정적 아이디어 제안</h3><label class="ain"><input type="checkbox" data-k="idea"><span>${esc(r.idea)}</span></label>` : ""}
     ${r.steps.length ? `<h3 class="sec">풀이의 길 제안</h3><label class="ain"><input type="checkbox" data-k="steps"><ol>${r.steps.map(s => `<li><b>${esc(s.goal)}</b> ← ${esc(s.route)}<div>${s.nodes.map(id => nodeChip(id)).join("")}</div></li>`).join("")}</ol></label>` : ""}
     <p class="mute small">Claude의 제안입니다. 맞는지 보고 고른 것만 넣으세요. 넣은 뒤에도 기록 창에서 고칠 수 있습니다.</p>
-    <div class="row end gap">${skip ? '<button class="btn ghost" data-a="skip">이 문제 건너뛰기</button>' : ""}<button class="btn pri" data-a="apply">고른 것 넣기</button></div></div>`);
+    ${r.model ? `<p class="mute small">답한 모델: ${r.model === "opus" ? "Opus 5.6" : "Sonnet 5.6"}</p>` : ""}
+    <div class="row end gap">${retry && r.model !== "opus" ? '<button class="btn ghost" data-a="retry">Opus로 다시 묻기</button>' : ""}${skip ? '<button class="btn ghost" data-a="skip">이 문제 건너뛰기</button>' : ""}<button class="btn pri" data-a="apply">고른 것 넣기</button></div></div>`);
   const s = sheet(title, body, { wide: true, onClose: onDone });
   if (skip) $("[data-a=skip]", body).onclick = () => s.close();
+  if (retry && r.model !== "opus") $("[data-a=retry]", body).onclick = async e => {
+    const b = e.target; b.disabled = true; b.textContent = "Opus가 보는 중… (10~40초)";
+    try { const r2 = await retry(); s.close(); resultSheet(r2, apply, { title, onDone, skip, retry }); }
+    catch (err) { toast(err?.userText || err?.message || String(err)); b.disabled = false; b.textContent = "Opus로 다시 묻기"; }
+  };
   $("[data-a=apply]", body).onclick = () => {
     const picked = $$("input[data-i]", body).filter(x => x.checked).map(x => r.nodes[+x.dataset.i].id);
     apply({ nodes: picked, idea: $("input[data-k=idea]", body)?.checked ? r.idea : "", steps: $("input[data-k=steps]", body)?.checked ? r.steps : [] });
@@ -108,7 +114,7 @@ export function chatSheet(img, note, { onResult, viaApi, onQueue }) {
   const prompt = chatPrompt(note);
   const canShare = canSend([new File(["x"], "a.jpg", { type: "image/jpeg" })]);
   const body = h(`<div class="chatask">
-    ${viaApi ? '<div class="row gap apirow"><button class="btn pri" data-a="api">API 키로 바로 묻기</button><span class="mute small">또는 아래처럼 Claude 채팅으로 (추가 요금 없음)</span></div>' : ""}
+    ${viaApi ? '<div class="row gap apirow"><button class="btn pri" data-a="api">API 키로 바로 묻기 (Sonnet)</button><span class="mute small">또는 아래처럼 Claude 채팅으로 (추가 요금 없음)</span></div>' : ""}
     ${onQueue ? '<div class="row gap apirow"><button class="btn pri" data-a="queue">모아 두기</button><span class="mute small">여러 문제를 모았다가 나중에 Claude 채팅에서 한꺼번에 묻습니다. (문제집 화면 → Claude에게 모아 묻기)</span></div>' : ""}
     <h3 class="sec">① 지금 이 문제만: 그림과 질문을 Claude로</h3>
     ${canShare ? `<p class="small">공유 메뉴에서 <b>Claude</b> 앱을 고르면 그림과 질문이 함께 넘어갑니다. 질문 글이 빠지면 아래 <b>질문 복사</b>로 붙여 넣으세요.</p>
@@ -139,7 +145,7 @@ export function chatSheet(img, note, { onResult, viaApi, onQueue }) {
       if (a === "read") { const r = parsePasted(ta.value); s.close(); onResult(r); }
       if (a === "api") {
         const btn = e.target.closest("button"); btn.disabled = true; btn.textContent = "Claude가 보는 중… (10~40초)";
-        try { const r = await viaApi(); s.close(); onResult(r); } finally { btn.disabled = false; btn.textContent = "API 키로 바로 묻기"; }
+        try { const r = await viaApi(); s.close(); onResult(r); } finally { btn.disabled = false; btn.textContent = "API 키로 바로 묻기 (Sonnet)"; }
       }
     } catch (err) {
       if (err?.name === "AbortError") return; // 공유 취소

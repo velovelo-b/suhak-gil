@@ -137,15 +137,16 @@ export async function openProblem(p, ctx = {}) {
         img = img || p.thumb; if (!img) throw new Error("문제 그림이 없습니다");
         const note = [p.label && "문제: " + p.label, book?.name && "문제집: " + book.name, p.idea && "내가 적은 아이디어: " + p.idea].filter(Boolean).join(" / ");
         const aq = await import("./ask.js");
+        const askApi = async which => { const ai = await import("./ai.js"); try { return await ai.askNodes(img, note, which); } catch (err) { err.userText = ai.errText(err); throw err; } };
         const apply = r => aq.resultSheet(r, pick => {
           aq.applyPick(p, pick);
           if (pick.idea) $("textarea[name=idea]", body).value = p.idea;
           drawSteps(); save(true); toast("풀이의 길에 넣었습니다");
           import("./batch.js").then(b => b.unqueue(p.id));
-        });
+        }, { retry: r.model ? () => askApi("opus") : undefined });
         // 기본은 Claude 채팅(구독)으로. API 키를 넣어 둔 기기에서는 바로 묻기도 고를 수 있음
         const hasKey = (() => { try { return !!localStorage.getItem("claude-api-key"); } catch (err) { return false; } })();
-        const viaApi = hasKey ? async () => { const ai = await import("./ai.js"); try { return await ai.askNodes(img, note); } catch (err) { err.userText = ai.errText(err); throw err; } } : null;
+        const viaApi = hasKey ? () => askApi("sonnet") : null;
         const onQueue = async () => { const b = await import("./batch.js"); const n = await b.enqueue(p.id); toast(`모아 두었습니다 (지금 ${n}문제). 문제집 화면의 'Claude에게 모아 묻기'에서 한꺼번에 물어보세요`); };
         aq.chatSheet(img, note, { onResult: apply, viaApi, onQueue });
       } catch (err) { toast(err?.message || String(err)); }
