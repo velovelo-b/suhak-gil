@@ -7,6 +7,13 @@ import { openViewer } from "./viewer.js";
 import { renderWrong } from "./wrong.js";
 import { renderPaths, seed } from "./paths.js";
 import { badge } from "./review.js";
+import { Capacitor } from "@capacitor/core";
+
+// 안드로이드 앱: 파일 고르기 창에 종류 거름(PDF만 등)을 걸면 구글 드라이브 등에서 '항목 없음'만 보이는 일이 있어
+// 거름을 빼고 모든 파일을 보여 준다(고른 뒤에 앱이 PDF·백업 파일인지 확인함)
+if (Capacitor.getPlatform() === "android") {
+  document.addEventListener("click", e => { if (e.target instanceof HTMLInputElement && e.target.type === "file") e.target.removeAttribute("accept"); }, true);
+}
 
 const main = $("#main");
 let tab = null, cleanup = null;
