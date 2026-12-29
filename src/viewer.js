@@ -198,6 +198,32 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
   const pageAt = (x, y) => { for (const pg of P) { const r = pg.el.getBoundingClientRect(); if (y >= r.top && y <= r.bottom && x >= r.left && x <= r.right) return pg; } return null; };
   const local = (pg, e) => { const r = pg.el.getBoundingClientRect(); return [(e.clientX - r.left) / pg.W, (e.clientY - r.top) / pg.W]; };
 
+  // ---------- 손날 무시(팜 리젝션) ----------
+  // 펜이 화면에 닿아 있는 동안과 뗀 직후 잠깐은 손가락·손날 터치를 모두 무시한다.
+  // (예전에는 손날이 닿으면 쓰던 획이 끊기거나, 화면이 밀리거나, 손날 위치로 선이 튀거나, 두 손가락 확대로 착각했음)
+  let penDown = null, penUpAt = -1e9, penNearAt = -1e9;
+  const palm = new Set();
+  const drop = e => { e.stopImmediatePropagation(); if (e.cancelable) e.preventDefault(); };
+  pages.addEventListener("pointerdown", e => {
+    if (e.pointerType === "pen") {
+      penDown = e.pointerId;
+      // 손날이 먼저 닿아 있었다면 그 터치로 하던 일(넘기기·확대·길게 누르기)을 멈추고 무시 목록에 넣음
+      for (const id of [...ptrs.keys()]) if (id !== e.pointerId) { palm.add(id); ptrs.delete(id); }
+      if (pinch) { pin.style.transform = ""; pinch = null; }
+      if (act && act.kind === "pan") { pages.scrollLeft = act.l; pages.scrollTop = act.t; act = null; vel = null; } // 손날이 밀어 둔 화면도 되돌림
+      lpCancel();
+      return;
+    }
+    // 펜이 닿아 있거나, 뗀 지 0.6초 안이거나, 펜이 화면 위에 떠 있으면(S펜 호버) 그 터치는 손날로 봄
+    const now = performance.now();
+    if (e.pointerType === "touch" && (penDown != null || now - penUpAt < 600 || now - penNearAt < 600)) { palm.add(e.pointerId); drop(e); }
+  }, true);
+  for (const type of ["pointermove", "pointerup", "pointercancel"]) pages.addEventListener(type, e => {
+    if (palm.has(e.pointerId)) { if (type !== "pointermove") palm.delete(e.pointerId); drop(e); return; }
+    if (e.pointerType === "pen" && type === "pointermove" && !e.buttons) penNearAt = performance.now();
+    if (e.pointerType === "pen" && type !== "pointermove" && e.pointerId === penDown) { penDown = null; penUpAt = performance.now(); }
+  }, true);
+
   pages.addEventListener("pointerdown", e => {
     if (prefs.tool === "hand" && e.pointerType !== "mouse") return;
     if (e.target.closest(".bchip")) return;
@@ -230,6 +256,7 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
     holdArm(e);
     liveDraw();
   });
+  pages.addEventListener("pointerdown", e => { if (act && act.id == null) act.id = e.pointerId; });
   pages.addEventListener("pointermove", e => {
     if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pinch && ptrs.size >= 2) {
@@ -242,6 +269,7 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
       pinch.ncx = cx; pinch.ncy = cy; return;
     }
     if (!act) return;
+    if (act.id != null && e.pointerId !== act.id) return; // 다른 손가락·손날의 움직임은 쓰던 획에 넣지 않음
     if (act.kind === "pan") {
       pages.scrollLeft = act.l - (e.clientX - act.x); pages.scrollTop = act.t - (e.clientY - act.y);
       act.hist.push([e.timeStamp, e.clientX, e.clientY]); if (act.hist.length > 5) act.hist.shift(); return;
@@ -283,7 +311,7 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
       }
       return;
     }
-    if (!act) return;
+    if (!act || (act.id != null && e.pointerId !== act.id)) return; // 다른 포인터가 떨어져도 쓰던 획은 계속
     const a = act; act = null;
     if (a.kind === "pan") {
       const h0 = a.hist[0], h1 = a.hist[a.hist.length - 1];
@@ -314,13 +342,14 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
     }
   };
   pages.addEventListener("pointerup", end);
-  pages.addEventListener("pointercancel", e => { if (act?.kind === "draw") act.pg.liveC.getContext("2d").clearRect(0, 0, act.pg.liveC.width, act.pg.liveC.height); if (act?.kind !== "pan") act = null; end(e); });
+  pages.addEventListener("pointercancel", e => { if (act && act.id != null && e.pointerId !== act.id) { ptrs.delete(e.pointerId); return; } if (act?.kind === "draw") act.pg.liveC.getContext("2d").clearRect(0, 0, act.pg.liveC.width, act.pg.liveC.height); if (act?.kind !== "pan") act = null; end(e); });
   // ---------- 길게 누르기 메뉴 ----------
   let lp = null, pendingBox = null;
   const lpCancel = () => { if (lp) { clearTimeout(lp.t); lp = null; } };
   pages.addEventListener("pointerdown", e => {
     if (e.pointerType === "pen" || e.button > 0 || e.target.closest(".bchip")) return;
     lpCancel();
+    if (Math.max(e.width || 0, e.height || 0) > 40) return; // 손바닥처럼 넓게 닿은 터치는 메뉴를 띄우지 않음
     if (ptrs.size > 1) return;
     const x = e.clientX, y = e.clientY;
     lp = { x, y, id: e.pointerId, t: setTimeout(() => { lp = null; longPress(x, y); }, 550) };
@@ -328,7 +357,8 @@ export async function openViewer(root, bookId, { page: startPage, onBack, focusP
   pages.addEventListener("pointermove", e => { if (lp && e.pointerId === lp.id && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10) lpCancel(); }, true);
   for (const ev of ["pointerup", "pointercancel"]) pages.addEventListener(ev, e => { if (lp && e.pointerId === lp.id) lpCancel(); }, true);
   pages.addEventListener("scroll", lpCancel, { passive: true });
-  pages.addEventListener("contextmenu", e => { e.preventDefault(); if (e.pointerType !== "touch") { lpCancel(); longPress(e.clientX, e.clientY); } });
+  // 오른쪽 클릭(마우스)만 메뉴를 엶. 안드로이드는 펜·손을 꾹 누르고 있으면 이 이벤트를 보내서, 쓰다 멈춘 펜에 메뉴가 뜨던 문제가 있었음
+  pages.addEventListener("contextmenu", e => { e.preventDefault(); if (!e.pointerType || e.pointerType === "mouse") { lpCancel(); longPress(e.clientX, e.clientY); } });
   function longPress(cx, cy) {
     // 누르는 동안 그려진 점·이동은 취소
     if (act?.kind === "draw") { const c = act.pg.liveC; c.getContext("2d").clearRect(0, 0, c.width, c.height); }
