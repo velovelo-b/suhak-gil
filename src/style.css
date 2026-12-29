@@ -107,6 +107,19 @@ textarea{resize:vertical;line-height:1.5}
 .att-i{font-size:13px;border-radius:6px;padding:3px 8px;background:var(--panel)}
 .att-i.ok{color:var(--ok)}.att-i.no{color:var(--bad)}
 
+/* 모의고사 책장 */
+[hidden]{display:none!important}
+.lview{margin-bottom:16px}
+.eyear{margin:18px 0}.eyear h3{margin:0 0 8px;font-size:17px}
+.exams{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.exam{display:flex;align-items:center;gap:4px;padding-right:8px;border:1px dashed var(--line);border-radius:10px;background:var(--card)}
+.exam.has{border-style:solid;border-color:var(--acc)}
+.eopen{all:unset;box-sizing:border-box;flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;padding:12px 14px;min-height:84px;cursor:pointer}
+.eopen:focus-visible{outline:2px solid var(--acc);border-radius:10px}
+.est{font-size:14px;color:var(--mute);margin-top:auto}.exam.has .est{color:var(--acc);font-weight:700}.est b{color:var(--bad)}
+.esteps{padding-left:20px;margin:0}.esteps li{margin-bottom:18px}.esteps p{margin:8px 0}
+.epart{display:flex;align-items:center;gap:10px;margin-top:10px}.epart b{min-width:76px}
+
 /* 문제집 */
 .books{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
 .book{position:relative;border:1px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden}

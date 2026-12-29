@@ -1,13 +1,15 @@
 // 문제집(PDF) 목록
-import { pdfjs, opts as pdfOpts, base } from "./pdf.js";
 import * as db from "./db.js";
 import { esc } from "./curr.js";
 import { $, h, toast, ask, sheet } from "./ui.js";
 import { changed } from "./problem.js";
 import * as upd from "./update.js";
+import { addPdf } from "./addpdf.js";
+import { renderExams } from "./exams.js";
 
 export async function renderLibrary(root, { open }) {
-  const [books, probs] = await Promise.all([db.all("books"), db.all("problems")]);
+  const [all, probs] = await Promise.all([db.all("books"), db.all("problems")]);
+  const books = all.filter(b => !b.exam), view = localStorage.getItem("libView") === "exams" ? "exams" : "books";
   books.sort((a, b) => (b.opened || b.added) - (a.opened || a.added));
   const cnt = id => { const ps = probs.filter(p => p.bookId === id); return [ps.length, ps.filter(p => p.status === "wrong" || p.status === "again").length]; };
   const qn = ((await db.get("meta", "askQueue"))?.ids || []).filter(id => probs.some(p => p.id === id)).length;
@@ -15,7 +17,9 @@ export async function renderLibrary(root, { open }) {
   const el = h(`<div class="lib page">
     <header class="phead"><div><h1>문제집</h1><p class="lede">PDF를 넣고, 펜으로 풀고, 문제를 상자로 감싸 기록합니다. 모든 내용은 이 기기 안에만 저장됩니다.</p></div>
       <label class="btn pri big">PDF 넣기<input type="file" accept="application/pdf,.pdf" multiple hidden></label></header>
-    <div class="books">${books.length ? books.map(b => { const [n, w] = cnt(b.id); return `<article class="book" data-id="${b.id}">
+    <div class="seg lview" role="group" aria-label="보기"><button data-v="books" aria-pressed="${view === "books"}">내 문제집</button><button data-v="exams" aria-pressed="${view === "exams"}">모의고사</button></div>
+    <div class="examv"${view === "exams" ? "" : " hidden"}></div>
+    <div class="books"${view === "books" ? "" : " hidden"}>${books.length ? books.map(b => { const [n, w] = cnt(b.id); return `<article class="book" data-id="${b.id}">
         <button class="bopen" data-a="open"><span class="spine"></span><span class="bname">${esc(b.name)}</span>
         <span class="bmeta">${b.pages}쪽 · 기록한 문제 ${n}개${w ? ` · <b>오답 ${w}</b>` : ""}${b.lastPage > 1 ? ` · ${b.lastPage}쪽까지 봄` : ""}</span></button>
         <div class="bact"><button class="ib" data-a="ren" aria-label="이름 바꾸기">✎</button><button class="ib" data-a="del" aria-label="지우기">🗑</button></div></article>`; }).join("")
@@ -25,18 +29,18 @@ export async function renderLibrary(root, { open }) {
   </div>`);
   root.append(el);
 
-  $("input[type=file]", el).onchange = async e => {
+  if (view === "exams") await renderExams($(".examv", el), { open });
+  $(".lview", el).onclick = e => { const v = e.target.closest("[data-v]")?.dataset.v; if (v) { localStorage.setItem("libView", v); renderLibrary(root, { open }); } };
+
+  $(".phead input[type=file]", el).onchange = async e => {
+    let exam = null, plain = 0;
     for (const f of e.target.files) {
       toast(`${f.name} 넣는 중…`);
-      try {
-        const data = new Uint8Array(await f.arrayBuffer());
-        const doc = await pdfjs.getDocument({ data: data.slice(), ...pdfOpts }).promise;
-        const id = db.uid();
-        await db.put("files", { id, blob: new Blob([data], { type: "application/pdf" }) });
-        await db.put("books", { id, name: f.name.replace(/\.pdf$/i, ""), size: f.size, pages: doc.numPages, added: Date.now(), lastPage: 1 });
-        doc.destroy();
-      } catch (err) { toast("열 수 없는 PDF입니다: " + f.name); }
+      try { const b = await addPdf(f); if (b.exam) exam = b; else plain++; } catch (err) { toast("열 수 없는 PDF입니다: " + f.name); }
     }
+    // 모의고사로 알아본 PDF는 '모의고사' 책장으로 가므로 그 자리를 보여 준다
+    if (exam) { toast(`모의고사 책장에 넣었습니다: ${exam.name}`); if (!plain) { localStorage.setItem("libView", "exams"); localStorage.setItem("examGrade", exam.exam.id[1]); } }
+    else if (plain) localStorage.setItem("libView", "books");
     db.persist(); changed(); renderLibrary(root, { open });
   };
   $(".imp", el).onchange = async e => {
@@ -71,8 +75,7 @@ export async function renderLibrary(root, { open }) {
     if (a === "del") {
       const [n] = cnt(id);
       if (!await ask(`"${b.name}"을(를) 지웁니다. PDF, 필기${n ? `, 문제 기록 ${n}개(풀이의 길 포함)` : ""}가 함께 사라지고 되돌릴 수 없습니다.`, "지우기", true)) return;
-      await db.del("books", id); await db.del("files", id);
-      await db.delWhere("ink", v => v.key.startsWith(id + ":")); await db.delWhere("problems", v => v.bookId === id);
+      await db.removeBook(id);
       changed(); renderLibrary(root, { open });
     }
     if (a === "exp" || a === "expall") {

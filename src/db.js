@@ -45,6 +45,11 @@ export async function delWhere(s, pred) {
     t.oncomplete = res; t.onerror = () => rej(t.error);
   });
 }
+// 문제집 하나와 딸린 PDF·필기·문제 기록을 함께 지우기
+export async function removeBook(id) {
+  await del("books", id); await del("files", id);
+  await delWhere("ink", v => v.key.startsWith(id + ":")); await delWhere("problems", v => v.bookId === id);
+}
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 export async function persist() { try { if (navigator.storage?.persist) await navigator.storage.persist(); } catch (e) {} }
 
