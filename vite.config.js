@@ -22,7 +22,7 @@ const stamp = new Date(t + 9 * 3600e3).toISOString().slice(0, 16).replace("T", "
 // 안드로이드 쪽(설치 파일) 판 표시: 이 값이 같아야 새 화면 묶음을 설치 없이 바로 적용할 수 있다
 const native = (() => {
   const h = createHash("sha1"), files = [];
-  const walk = d => { try { readdirSync(d).sort().forEach(f => { const p = join(d, f); if (f === "assets" || f === "build") return; statSync(p).isDirectory() ? walk(p) : files.push(p); }); } catch (e) {} };
+  const walk = d => { try { readdirSync(d).sort().forEach(f => { const p = join(d, f); if (f === "assets" || f === "build" || f === "config.xml") return; /* cap sync가 만드는 파일은 빼고 */ statSync(p).isDirectory() ? walk(p) : files.push(p); }); } catch (e) {} };
   walk("android/app/src/main"); files.push("android/app/build.gradle", "android/variables.gradle", "android/build.gradle", "capacitor.config.json");
   for (const f of files) { try { h.update(f + "\n" + readFileSync(f, "utf8").replace(/\r/g, "")); } catch (e) {} }
   const deps = JSON.parse(readFileSync("package.json", "utf8")).dependencies || {};
