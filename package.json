@@ -27,6 +27,7 @@
     "@capacitor/filesystem": "^7.1.9",
     "@capacitor/ios": "^7.6.11",
     "@capacitor/share": "^7.0.4",
+    "@capgo/capacitor-updater": "^7.54.14",
     "pdfjs-dist": "^4.10.38",
     "perfect-freehand": "^1.2.3"
   },

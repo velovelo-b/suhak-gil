@@ -56,7 +56,12 @@ export async function renderLibrary(root, { open }) {
       const btn = e.target.closest("button"); btn.disabled = true; btn.textContent = "확인 중…";
       try {
         const r = await upd.check();
-        if (r.newer) {
+        if (r.live) {
+          const s = sheet("새 판이 있습니다", `<p class="askm">지금 판 ${esc(__BUILD__)} → 새 판 <b>${esc(r.live)}</b></p><p class="mute small">설치 없이 바로 바꿀 수 있습니다. 기록은 그대로 남습니다. 지금 적용하지 않아도 다음에 앱을 열 때 저절로 적용됩니다.</p><div class="row end gap"><button class="btn ghost no">나중에</button><button class="btn pri yes">지금 적용</button></div>`);
+          s.el.classList.add("small");
+          $(".no", s.el).onclick = () => s.close();
+          $(".yes", s.el).onclick = () => r.apply();
+        } else if (r.newer) {
           const s = sheet("새 판이 있습니다", `<p class="askm">지금 판 ${esc(__BUILD__)} → 새 판 <b>${esc(r.newer)}</b></p><p class="mute small">${upd.kind() === "android" ? "설치 파일(APK)을 받은 뒤 알림이나 다운로드 폴더에서 눌러 설치하세요. 기존 기록은 그대로 남습니다." : "설치 파일을 받아 실행하면 기존 앱 위에 덮어 설치됩니다. 기록은 그대로 남습니다."}</p><div class="row end gap"><button class="btn ghost no">나중에</button><button class="btn pri yes">설치 파일 받기</button></div>`);
           s.el.classList.add("small");
           $(".no", s.el).onclick = () => s.close();

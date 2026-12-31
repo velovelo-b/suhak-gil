@@ -1,6 +1,6 @@
 import "./style.css";
 import * as db from "./db.js";
-import { $, $$ } from "./ui.js";
+import { $, $$, toast } from "./ui.js";
 import { renderMap } from "./map.js";
 import { renderLibrary } from "./library.js";
 import { openViewer } from "./viewer.js";
@@ -72,4 +72,11 @@ if ("serviceWorker" in navigator && !window.Capacitor && (location.protocol === 
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") badge(); });
   // 새 판이 제대로 떴으니 옛 판 저장본 정리
   try { navigator.serviceWorker?.controller?.postMessage("cleanup"); } catch (e) {}
+  // 갤탭 앱: 새 판을 알아서 받아 두고 다음에 열 때 적용(앱을 다시 띄울 때도 한 시간에 한 번 확인)
+  if (Capacitor.getPlatform() === "android") {
+    const u = await import("./update.js");
+    let last = Date.now();
+    u.autoUpdate(toast);
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - last > 3600e3) { last = Date.now(); u.autoUpdate(toast); } });
+  }
 })();

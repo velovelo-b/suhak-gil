@@ -14,6 +14,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm ci && npm run build
+      # 갤탭 앱이 설치 없이 받아 쓰는 화면 묶음
+      - run: cd dist && zip -qr ../app-bundle.zip . && mv ../app-bundle.zip ./app-bundle.zip && ls -la app-bundle.zip version.json && cat version.json
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: dist }
